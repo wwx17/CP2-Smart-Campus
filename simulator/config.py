@@ -9,15 +9,21 @@ from simulator.errors import ConfigurationError, SchemaValidationError
 from simulator.schema import (
     ENERGY_METER_SOURCE,
     ENVIRONMENTAL_SOURCE,
+    HVAC_SYSTEM_SOURCE,
     parse_aware_timestamp,
 )
 
 DEFAULT_START_TIME = "2026-01-01T00:00:00Z"
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
-SUPPORTED_SOURCES = {ENVIRONMENTAL_SOURCE, ENERGY_METER_SOURCE}
+SUPPORTED_SOURCES = {
+    ENVIRONMENTAL_SOURCE,
+    ENERGY_METER_SOURCE,
+    HVAC_SYSTEM_SOURCE,
+}
 DEFAULT_DEVICE_IDS = {
     ENVIRONMENTAL_SOURCE: "env-sensor-001",
     ENERGY_METER_SOURCE: "energy-meter-001",
+    HVAC_SYSTEM_SOURCE: "hvac-unit-001",
 }
 
 

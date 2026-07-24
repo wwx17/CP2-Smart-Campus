@@ -27,6 +27,16 @@ POWER_MIN_WATTS = 80.0
 POWER_MAX_WATTS = 4_800.0
 MINIMUM_PLAUSIBLE_POWER_FACTOR = 0.70
 POWER_VALIDATION_TOLERANCE_WATTS = 1.50
+HVAC_SYSTEM_SOURCE = "hvac_system"
+HVAC_EVENT_TYPE = "hvac_status"
+HVAC_OPERATING_STATUSES = ("off", "cooling", "fan_only")
+HVAC_FAN_SPEED_RANGES_RPM = {
+    "off": (0, 0),
+    "cooling": (600, 1_500),
+    "fan_only": (300, 900),
+}
+HVAC_ROOM_TEMPERATURE_MIN_CELSIUS = 18.0
+HVAC_ROOM_TEMPERATURE_MAX_CELSIUS = 32.0
 
 _IDENTIFIER_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _EVENT_FIELDS = {
@@ -239,6 +249,87 @@ def validate_energy_meter_event(event: dict[str, Any]) -> None:
     _validate_metadata(event["metadata"])
 
 
+def create_hvac_event(
+    *,
+    event_id: UUID,
+    event_time: datetime,
+    operating_status: str,
+    fan_speed: int,
+    room_temperature: float,
+    device_id: str,
+    location_id: str,
+) -> dict[str, Any]:
+    """Create and validate one HVAC status event."""
+    event: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "event_id": str(event_id),
+        "event_time": format_utc_timestamp(event_time),
+        "source": HVAC_SYSTEM_SOURCE,
+        "event_type": HVAC_EVENT_TYPE,
+        "data": {
+            "operating_status": operating_status,
+            "fan_speed": {
+                "value": fan_speed,
+                "unit": "rpm",
+            },
+            "room_temperature": {
+                "value": room_temperature,
+                "unit": "celsius",
+            },
+        },
+        "metadata": {
+            "device_id": device_id,
+            "location_id": location_id,
+        },
+    }
+    validate_hvac_event(event)
+    return event
+
+
+def validate_hvac_event(event: dict[str, Any]) -> None:
+    """Validate the version 1.0 HVAC status event contract."""
+    _validate_event_envelope(
+        event,
+        expected_source=HVAC_SYSTEM_SOURCE,
+        expected_event_type=HVAC_EVENT_TYPE,
+    )
+
+    data = event["data"]
+    if not isinstance(data, dict):
+        raise SchemaValidationError("data must be a JSON object")
+    _require_exact_fields(
+        data,
+        {"operating_status", "fan_speed", "room_temperature"},
+        "data",
+    )
+
+    operating_status = data["operating_status"]
+    if operating_status not in HVAC_OPERATING_STATUSES:
+        raise SchemaValidationError(
+            "operating_status must be one of "
+            + ", ".join(HVAC_OPERATING_STATUSES)
+        )
+
+    minimum_fan_speed, maximum_fan_speed = (
+        HVAC_FAN_SPEED_RANGES_RPM[operating_status]
+    )
+    _validate_integer_measurement(
+        data["fan_speed"],
+        name="fan_speed",
+        expected_unit="rpm",
+        minimum=minimum_fan_speed,
+        maximum=maximum_fan_speed,
+    )
+    _validate_measurement(
+        data["room_temperature"],
+        name="room_temperature",
+        expected_unit="celsius",
+        minimum=HVAC_ROOM_TEMPERATURE_MIN_CELSIUS,
+        maximum=HVAC_ROOM_TEMPERATURE_MAX_CELSIUS,
+    )
+    _validate_metadata(event["metadata"])
+
+
 def _validate_event_envelope(
     event: Any,
     *,
@@ -316,6 +407,32 @@ def _validate_measurement(
     if not minimum <= value <= maximum:
         raise SchemaValidationError(
             f"{name}.value must be between {minimum} and {maximum}"
+        )
+    if measurement["unit"] != expected_unit:
+        raise SchemaValidationError(
+            f"{name}.unit must be {expected_unit!r}"
+        )
+
+
+def _validate_integer_measurement(
+    measurement: Any,
+    *,
+    name: str,
+    expected_unit: str,
+    minimum: int,
+    maximum: int,
+) -> None:
+    if not isinstance(measurement, dict):
+        raise SchemaValidationError(f"{name} must be a JSON object")
+    _require_exact_fields(measurement, {"value", "unit"}, name)
+
+    value = measurement["value"]
+    if type(value) is not int:
+        raise SchemaValidationError(f"{name}.value must be a Python integer")
+    if not minimum <= value <= maximum:
+        raise SchemaValidationError(
+            f"{name}.value must be between {minimum} and {maximum} "
+            f"for the selected operating_status"
         )
     if measurement["unit"] != expected_unit:
         raise SchemaValidationError(

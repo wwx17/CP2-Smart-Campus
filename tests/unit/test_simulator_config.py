@@ -4,7 +4,11 @@ import unittest
 
 from simulator.config import SimulatorConfig
 from simulator.errors import ConfigurationError
-from simulator.schema import ENERGY_METER_SOURCE, ENVIRONMENTAL_SOURCE
+from simulator.schema import (
+    ENERGY_METER_SOURCE,
+    ENVIRONMENTAL_SOURCE,
+    HVAC_SYSTEM_SOURCE,
+)
 
 
 class SimulatorConfigTests(unittest.TestCase):
@@ -39,12 +43,18 @@ class SimulatorConfigTests(unittest.TestCase):
             source=ENVIRONMENTAL_SOURCE
         )
         energy = SimulatorConfig.from_values(source=ENERGY_METER_SOURCE)
+        hvac = SimulatorConfig.from_values(source=HVAC_SYSTEM_SOURCE)
 
         self.assertEqual(environmental.device_id, "env-sensor-001")
         self.assertEqual(energy.device_id, "energy-meter-001")
+        self.assertEqual(hvac.device_id, "hvac-unit-001")
 
     def test_explicit_device_id_is_never_overwritten(self) -> None:
-        for source in (ENVIRONMENTAL_SOURCE, ENERGY_METER_SOURCE):
+        for source in (
+            ENVIRONMENTAL_SOURCE,
+            ENERGY_METER_SOURCE,
+            HVAC_SYSTEM_SOURCE,
+        ):
             with self.subTest(source=source):
                 config = SimulatorConfig.from_values(
                     source=source,
@@ -54,7 +64,7 @@ class SimulatorConfigTests(unittest.TestCase):
 
     def test_unsupported_source_is_rejected(self) -> None:
         with self.assertRaisesRegex(ConfigurationError, "source"):
-            SimulatorConfig.from_values(source="hvac_system")
+            SimulatorConfig.from_values(source="access_control_system")
 
 
 if __name__ == "__main__":

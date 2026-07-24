@@ -71,7 +71,7 @@ Exact dependency versions will be pinned when implementation begins.
 
 ## Local Simulator Foundation
 
-The local simulator currently supports environmental sensors and energy meters. It generates validated events as newline-delimited JSON (JSON Lines), has no runtime dependencies outside the Python standard library, and performs no network or AWS calls.
+The local simulator currently supports environmental sensors, energy meters, and HVAC systems. It generates validated events as newline-delimited JSON (JSON Lines), has no runtime dependencies outside the Python standard library, and performs no network or AWS calls.
 
 Run it from the project root with Python 3.12:
 
@@ -95,7 +95,7 @@ The supported arguments are:
 
 | Argument | Default | Purpose |
 | --- | --- | --- |
-| `--source` | `environmental_sensor` | Select `environmental_sensor` or `energy_meter` |
+| `--source` | `environmental_sensor` | Select `environmental_sensor`, `energy_meter`, or `hvac_system` |
 | `--count` | `1` | Number of events, from 1 to 10,000 |
 | `--seed` | `0` | Seed for deterministic readings and UUIDs |
 | `--start-time` | `2026-01-01T00:00:00Z` | Timezone-aware ISO 8601 timestamp for the first event |
@@ -192,13 +192,68 @@ power_consumption = voltage × current × power_factor
 
 Emitted voltage, current, and power consumption are each rounded to two decimal places. Power is validated from `80.0` through `4,800.0 watts`. Cross-field validation requires an implied power factor of at least `0.70` and prevents power from exceeding voltage multiplied by current. Both comparisons allow an explicit `1.50-watt` numerical tolerance so independently rounded measurements from a valid generated event are not rejected.
 
+### HVAC Event Schema
+
+Select the HVAC source with `--source hvac_system`:
+
+```bash
+python3.12 -m simulator \
+  --source hvac_system \
+  --count 3 \
+  --seed 42 \
+  --start-time 2026-07-24T08:00:00Z \
+  --interval-seconds 5 \
+  --location-id room-a101
+```
+
+HVAC events use the same version `1.0` envelope:
+
+```json
+{
+  "schema_version": "1.0",
+  "event_id": "bdd640fb-0667-4ad1-9c80-317fa3b1799d",
+  "event_time": "2026-07-24T08:00:00Z",
+  "source": "hvac_system",
+  "event_type": "hvac_status",
+  "data": {
+    "operating_status": "cooling",
+    "fan_speed": {
+      "value": 820,
+      "unit": "rpm"
+    },
+    "room_temperature": {
+      "value": 19.95,
+      "unit": "celsius"
+    }
+  },
+  "metadata": {
+    "device_id": "hvac-unit-001",
+    "location_id": "room-a101"
+  }
+}
+```
+
+Operating status is selected uniformly from the fixed ordered tuple `("off", "cooling", "fan_only")`. Every event consumes random operations in the fixed order UUID, status index, fan-speed draw, then room-temperature draw. The fan-speed draw is consumed even when the selected status is `off`, keeping the random-operation order stable.
+
+Status-specific fan-speed rules are:
+
+| Operating status | Valid fan speed |
+| --- | ---: |
+| `off` | Exactly `0 rpm` |
+| `cooling` | `600–1,500 rpm` |
+| `fan_only` | `300–900 rpm` |
+
+Fan speed must be a Python integer: booleans, fractional floats, and whole-number floats such as `600.0` are rejected. Room temperature is generated and validated from `18.0` through `32.0 celsius`. It is numerically rounded to at most two decimal places; JSON is not required to retain trailing zeros.
+
+If `--device-id` is omitted after selecting HVAC, the source-specific default is `hvac-unit-001`. An explicitly supplied device ID is never overwritten.
+
 Run the local unit tests with:
 
 ```bash
 python3.12 -m unittest discover -s tests/unit -p "test_*.py"
 ```
 
-The simulator currently implements only `environmental_sensor` and `energy_meter`. HVAC, access-control, room-booking, mixed-source generation, invalid-event generation, and AWS delivery remain unimplemented.
+The simulator currently implements only `environmental_sensor`, `energy_meter`, and `hvac_system`. Access-control, room-booking, mixed-source generation, invalid-event generation, and AWS delivery remain unimplemented.
 
 ## Prerequisites
 
@@ -345,4 +400,4 @@ Empty directories contain `.gitkeep` placeholders until their feature phase begi
 
 ## Current Status
 
-The local environmental-sensor and energy-meter simulator sources are implemented. No AWS resources have been deployed, no AWS calls are made, and the other three approved simulator sources remain unimplemented. Further work must continue as a separately reviewed feature.
+The local environmental-sensor, energy-meter, and HVAC simulator sources are implemented. No AWS resources have been deployed, no AWS calls are made, and the other two approved simulator sources remain unimplemented. Further work must continue as a separately reviewed feature.
