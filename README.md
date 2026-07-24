@@ -71,7 +71,7 @@ Exact dependency versions will be pinned when implementation begins.
 
 ## Local Simulator Foundation
 
-The local simulator currently supports environmental sensors, energy meters, HVAC systems, and access-control systems. It generates validated events as newline-delimited JSON (JSON Lines), has no runtime dependencies outside the Python standard library, and performs no network or AWS calls.
+The local simulator currently supports environmental sensors, energy meters, HVAC systems, access-control systems, and room-booking systems. It generates validated events as newline-delimited JSON (JSON Lines), has no runtime dependencies outside the Python standard library, and performs no network or AWS calls.
 
 Run it from the project root with Python 3.12:
 
@@ -95,7 +95,7 @@ The supported arguments are:
 
 | Argument | Default | Purpose |
 | --- | --- | --- |
-| `--source` | `environmental_sensor` | Select `environmental_sensor`, `energy_meter`, `hvac_system`, or `access_control_system` |
+| `--source` | `environmental_sensor` | Select any one of the five documented simulator sources |
 | `--count` | `1` | Number of events, from 1 to 10,000 |
 | `--seed` | `0` | Seed for deterministic readings and UUIDs |
 | `--start-time` | `2026-01-01T00:00:00Z` | Timezone-aware ISO 8601 timestamp for the first event |
@@ -299,13 +299,61 @@ Every generated access-control event is an independent sample. The simulator ret
 
 If `--device-id` is omitted after selecting access control, the source-specific default is `access-controller-001`. An explicitly supplied device ID is never overwritten.
 
+### Room-Booking Event Schema
+
+Select the room-booking source with the existing `--source` option:
+
+```bash
+python3.12 -m simulator \
+  --source room_booking_system \
+  --count 5 \
+  --seed 42 \
+  --start-time 2026-07-24T08:00:00Z \
+  --interval-seconds 5 \
+  --location-id campus-main
+```
+
+Room-booking events use the version `1.0` envelope:
+
+```json
+{
+  "schema_version": "1.0",
+  "event_id": "bdd640fb-0667-4ad1-9c80-317fa3b1799d",
+  "event_time": "2026-07-24T08:00:00Z",
+  "source": "room_booking_system",
+  "event_type": "room_booking_event",
+  "data": {
+    "booking_status": "confirmed",
+    "room_id": "room-a101",
+    "booking_duration_minutes": 60,
+    "attendee_count": 4
+  },
+  "metadata": {
+    "device_id": "booking-system-001",
+    "location_id": "campus-main"
+  }
+}
+```
+
+Allowed booking statuses are `confirmed`, `checked_in`, `completed`, `cancelled`, and `no_show`. Allowed durations are 30, 60, 90, 120, and 180 minutes. Duration and attendee count must be Python integers; booleans and all floats are rejected. Confirmed, checked-in, and completed events require 1–30 attendees, while cancelled and no-show events require zero.
+
+Named status weights are 45% confirmed, 25% checked in, 18% completed, 8% cancelled, and 4% no show. Duration weights are 20% for 30 minutes, 45% for 60, 20% for 90, 10% for 120, and 5% for 180. Non-zero attendee counts select a weighted size band: 55% from 1–5, 35% from 6–15, and 10% from 16–30.
+
+Every event consumes random operations in the fixed order UUID, status draw, duration draw, attendee-band draw, attendee-within-band draw, then room-selection draw. These draws are consumed for every status. Only after all draws are complete is the emitted attendee count overridden to zero for cancelled and no-show events.
+
+Generated room IDs are limited to the purely synthetic identifiers `room-a101`, `room-a102`, `room-b201`, and `room-b202`. A `room_id` is an identifier only: it carries no availability, occupancy, capacity, reservation lifecycle, or scheduling-conflict state.
+
+Every room-booking event is an independent sample. The simulator does not require checked-in events to follow confirmed events, completed events to follow checked-in events, or adjacent events to describe the same reservation. It generates no booking ID or personal attendee data.
+
+If `--device-id` is omitted after selecting room booking, the source-specific default is `booking-system-001`. An explicitly supplied device ID is never overwritten.
+
 Run the local unit tests with:
 
 ```bash
 python3.12 -m unittest discover -s tests/unit -p "test_*.py"
 ```
 
-The simulator currently implements `environmental_sensor`, `energy_meter`, `hvac_system`, and `access_control_system`. Room booking, mixed-source generation, invalid-event generation, and AWS delivery remain unimplemented.
+The simulator implements all five documented sources individually. Mixed-source generation, invalid-event generation, and AWS delivery remain unimplemented.
 
 ## Prerequisites
 
@@ -452,4 +500,4 @@ Empty directories contain `.gitkeep` placeholders until their feature phase begi
 
 ## Current Status
 
-The local environmental-sensor, energy-meter, HVAC, and access-control simulator sources are implemented. No AWS resources have been deployed, no AWS calls are made, and room booking remains unimplemented. Further work must continue as a separately reviewed feature.
+All five local simulator sources are implemented and independently selectable. No AWS resources have been deployed, no AWS calls are made, and mixed-source generation remains unimplemented. Further work must continue as a separately reviewed feature.

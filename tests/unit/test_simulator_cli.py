@@ -97,12 +97,27 @@ class SimulatorCliTests(unittest.TestCase):
         )
         self.assertIn("source=access_control_system", stderr)
 
+    def test_room_booking_source_uses_implicit_device_default(self) -> None:
+        exit_code, stdout, stderr = self.run_cli(
+            ["--source", "room_booking_system"]
+        )
+        event = json.loads(stdout)
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(event["source"], "room_booking_system")
+        self.assertEqual(
+            event["metadata"]["device_id"],
+            "booking-system-001",
+        )
+        self.assertIn("source=room_booking_system", stderr)
+
     def test_explicit_device_id_overrides_each_source_default(self) -> None:
         for source in (
             "environmental_sensor",
             "energy_meter",
             "hvac_system",
             "access_control_system",
+            "room_booking_system",
         ):
             with self.subTest(source=source):
                 exit_code, stdout, _ = self.run_cli(
@@ -122,7 +137,7 @@ class SimulatorCliTests(unittest.TestCase):
 
     def test_invalid_source_exits_with_code_two(self) -> None:
         with self.assertRaises(SystemExit) as context:
-            self.run_cli(["--source", "room_booking_system"])
+            self.run_cli(["--source", "unsupported_source"])
 
         self.assertEqual(context.exception.code, 2)
 

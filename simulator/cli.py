@@ -19,11 +19,13 @@ from simulator.schema import (
     ENERGY_METER_SOURCE,
     ENVIRONMENTAL_SOURCE,
     HVAC_SYSTEM_SOURCE,
+    ROOM_BOOKING_SOURCE,
 )
 from simulator.sources.access_control import generate_access_control_events
 from simulator.sources.energy import generate_energy_meter_events
 from simulator.sources.environmental import generate_environmental_events
 from simulator.sources.hvac import generate_hvac_events
+from simulator.sources.room_booking import generate_room_booking_events
 
 LOGGER_NAME = "smart_campus_simulator"
 
@@ -83,6 +85,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             ENVIRONMENTAL_SOURCE: generate_environmental_events,
             ENERGY_METER_SOURCE: generate_energy_meter_events,
             HVAC_SYSTEM_SOURCE: generate_hvac_events,
+            ROOM_BOOKING_SOURCE: generate_room_booking_events,
         }[config.source]
         for event in generator(config):
             print(

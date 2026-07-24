@@ -11,6 +11,7 @@ from simulator.schema import (
     ENERGY_METER_SOURCE,
     ENVIRONMENTAL_SOURCE,
     HVAC_SYSTEM_SOURCE,
+    ROOM_BOOKING_SOURCE,
     parse_aware_timestamp,
 )
 
@@ -21,12 +22,14 @@ SUPPORTED_SOURCES = {
     ENVIRONMENTAL_SOURCE,
     ENERGY_METER_SOURCE,
     HVAC_SYSTEM_SOURCE,
+    ROOM_BOOKING_SOURCE,
 }
 DEFAULT_DEVICE_IDS = {
     ACCESS_CONTROL_SOURCE: "access-controller-001",
     ENVIRONMENTAL_SOURCE: "env-sensor-001",
     ENERGY_METER_SOURCE: "energy-meter-001",
     HVAC_SYSTEM_SOURCE: "hvac-unit-001",
+    ROOM_BOOKING_SOURCE: "booking-system-001",
 }
 
 

@@ -9,6 +9,7 @@ from simulator.schema import (
     ENERGY_METER_SOURCE,
     ENVIRONMENTAL_SOURCE,
     HVAC_SYSTEM_SOURCE,
+    ROOM_BOOKING_SOURCE,
 )
 
 
@@ -48,6 +49,9 @@ class SimulatorConfigTests(unittest.TestCase):
         access_control = SimulatorConfig.from_values(
             source=ACCESS_CONTROL_SOURCE
         )
+        room_booking = SimulatorConfig.from_values(
+            source=ROOM_BOOKING_SOURCE
+        )
 
         self.assertEqual(environmental.device_id, "env-sensor-001")
         self.assertEqual(energy.device_id, "energy-meter-001")
@@ -56,6 +60,7 @@ class SimulatorConfigTests(unittest.TestCase):
             access_control.device_id,
             "access-controller-001",
         )
+        self.assertEqual(room_booking.device_id, "booking-system-001")
 
     def test_explicit_device_id_is_never_overwritten(self) -> None:
         for source in (
@@ -63,6 +68,7 @@ class SimulatorConfigTests(unittest.TestCase):
             ENERGY_METER_SOURCE,
             HVAC_SYSTEM_SOURCE,
             ACCESS_CONTROL_SOURCE,
+            ROOM_BOOKING_SOURCE,
         ):
             with self.subTest(source=source):
                 config = SimulatorConfig.from_values(
@@ -73,7 +79,7 @@ class SimulatorConfigTests(unittest.TestCase):
 
     def test_unsupported_source_is_rejected(self) -> None:
         with self.assertRaisesRegex(ConfigurationError, "source"):
-            SimulatorConfig.from_values(source="room_booking_system")
+            SimulatorConfig.from_values(source="unsupported_source")
 
 
 if __name__ == "__main__":

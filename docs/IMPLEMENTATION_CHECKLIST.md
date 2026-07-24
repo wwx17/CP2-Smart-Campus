@@ -23,7 +23,7 @@ This checklist controls the incremental delivery of **Serverless Cloud with Even
 - [x] Define ranges, units, locations, sampling intervals, deterministic calculation and rounding, validation tolerance, and a versioned raw-event example for energy-meter voltage, current, and power-consumption readings.
 - [x] Define allowed statuses, strict integer fan-speed ranges and units, numeric room-temperature range and rounding, sampling intervals, deterministic selection order, and a versioned raw-event example for HVAC systems.
 - [x] Define allowed door events, RFID outcomes, credential types, synthetic door identifiers, independent-event behavior, named event frequencies, cross-field rules, and a versioned raw-event example for access-control systems.
-- [ ] Define room-reservation states, occupancy representation, event frequencies, and versioned raw-event examples for room-booking systems.
+- [x] Define booking and occupancy-related statuses, strict integer duration and attendee rules, synthetic identifier-only rooms, independent-event behavior, event frequencies, cross-field rules, and a versioned raw-event example for room-booking systems.
 - [ ] Use only fictitious device, location, room, booking, and RFID identifiers that cannot be linked to real people or systems.
 - [ ] Implement a configurable Python telemetry generator.
 - [ ] Allow each of the five supported sources to be generated independently and as part of a mixed scenario.
@@ -31,12 +31,14 @@ This checklist controls the incremental delivery of **Serverless Cloud with Even
 - [x] Support deterministic environmental generation through an optional random seed, deterministic UUIDs, and an explicit start time.
 - [x] Support deterministic HVAC generation using a fixed ordered status tuple, uniform selection, a fixed random-operation order, deterministic UUIDs, and an explicit start time.
 - [x] Support deterministic access-control generation using named ordered weight tables, derived cumulative thresholds, a fixed random-operation order, deterministic UUIDs, and an explicit start time.
+- [x] Support deterministic room-booking generation using named ordered weight tables, fixed attendee draws for every status, a locked sequence containing cancelled and no-show events, deterministic UUIDs, and an explicit start time.
 - [ ] Generate valid events and controlled invalid cases for every supported source.
 - [ ] Add unit tests covering every supported measurement/event type, ranges, units, timestamps, identifiers, allowed values, and reproducibility.
 - [x] Document environmental simulator usage and current limitations.
 - [x] Document energy-meter simulator usage, source selection, calculation rules, and current limitations.
 - [x] Document HVAC simulator usage, source selection, status and range rules, deterministic selection, and current limitations.
 - [x] Document access-control usage, source selection, enum and cross-field rules, distributions, independent-event behavior, privacy safeguards, and current limitations.
+- [x] Document room-booking usage, source selection, status and cross-field rules, distributions, identifier-only rooms, independent-event behavior, privacy safeguards, and current limitations.
 
 **Completion evidence:** passing unit tests and sample synthetic output for all five supported sources, containing no real campus or personal data.
 

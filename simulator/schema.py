@@ -46,6 +46,18 @@ ACCESS_CONTROL_EVENT_TYPES = (
 )
 ACCESS_RESULTS = ("granted", "denied", "not_applicable")
 CREDENTIAL_TYPES = ("rfid_card", "none")
+ROOM_BOOKING_SOURCE = "room_booking_system"
+ROOM_BOOKING_EVENT_TYPE = "room_booking_event"
+BOOKING_STATUSES = (
+    "confirmed",
+    "checked_in",
+    "completed",
+    "cancelled",
+    "no_show",
+)
+BOOKING_DURATIONS_MINUTES = (30, 60, 90, 120, 180)
+ATTENDEE_COUNT_MINIMUM = 0
+ATTENDEE_COUNT_MAXIMUM = 30
 
 _IDENTIFIER_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _EVENT_FIELDS = {
@@ -422,6 +434,100 @@ def validate_access_control_event(event: dict[str, Any]) -> None:
     _validate_metadata(event["metadata"])
 
 
+def create_room_booking_event(
+    *,
+    event_id: UUID,
+    event_time: datetime,
+    booking_status: str,
+    room_id: str,
+    booking_duration_minutes: int,
+    attendee_count: int,
+    device_id: str,
+    location_id: str,
+) -> dict[str, Any]:
+    """Create and validate one independent room-booking event."""
+    event: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "event_id": str(event_id),
+        "event_time": format_utc_timestamp(event_time),
+        "source": ROOM_BOOKING_SOURCE,
+        "event_type": ROOM_BOOKING_EVENT_TYPE,
+        "data": {
+            "booking_status": booking_status,
+            "room_id": room_id,
+            "booking_duration_minutes": booking_duration_minutes,
+            "attendee_count": attendee_count,
+        },
+        "metadata": {
+            "device_id": device_id,
+            "location_id": location_id,
+        },
+    }
+    validate_room_booking_event(event)
+    return event
+
+
+def validate_room_booking_event(event: dict[str, Any]) -> None:
+    """Validate the version 1.0 room-booking event contract."""
+    _validate_event_envelope(
+        event,
+        expected_source=ROOM_BOOKING_SOURCE,
+        expected_event_type=ROOM_BOOKING_EVENT_TYPE,
+    )
+
+    data = event["data"]
+    if not isinstance(data, dict):
+        raise SchemaValidationError("data must be a JSON object")
+    _require_exact_fields(
+        data,
+        {
+            "booking_status",
+            "room_id",
+            "booking_duration_minutes",
+            "attendee_count",
+        },
+        "data",
+    )
+
+    booking_status = data["booking_status"]
+    if booking_status not in BOOKING_STATUSES:
+        raise SchemaValidationError(
+            "booking_status must be one of " + ", ".join(BOOKING_STATUSES)
+        )
+    _validate_identifier(data["room_id"], "room_id")
+    _validate_strict_integer(
+        data["booking_duration_minutes"],
+        name="booking_duration_minutes",
+        minimum=min(BOOKING_DURATIONS_MINUTES),
+        maximum=max(BOOKING_DURATIONS_MINUTES),
+    )
+    if data["booking_duration_minutes"] not in BOOKING_DURATIONS_MINUTES:
+        allowed = ", ".join(str(value) for value in BOOKING_DURATIONS_MINUTES)
+        raise SchemaValidationError(
+            f"booking_duration_minutes must be one of {allowed}"
+        )
+    _validate_strict_integer(
+        data["attendee_count"],
+        name="attendee_count",
+        minimum=ATTENDEE_COUNT_MINIMUM,
+        maximum=ATTENDEE_COUNT_MAXIMUM,
+    )
+
+    attendee_count = data["attendee_count"]
+    if booking_status in ("cancelled", "no_show"):
+        if attendee_count != 0:
+            raise SchemaValidationError(
+                f"{booking_status} requires attendee_count 0"
+            )
+    elif attendee_count == 0:
+        raise SchemaValidationError(
+            f"{booking_status} requires attendee_count between 1 and "
+            f"{ATTENDEE_COUNT_MAXIMUM}"
+        )
+
+    _validate_metadata(event["metadata"])
+
+
 def _validate_event_envelope(
     event: Any,
     *,
@@ -523,17 +629,30 @@ def _validate_integer_measurement(
         raise SchemaValidationError(f"{name} must be a JSON object")
     _require_exact_fields(measurement, {"value", "unit"}, name)
 
-    value = measurement["value"]
-    if type(value) is not int:
-        raise SchemaValidationError(f"{name}.value must be a Python integer")
-    if not minimum <= value <= maximum:
-        raise SchemaValidationError(
-            f"{name}.value must be between {minimum} and {maximum} "
-            f"for the selected operating_status"
-        )
+    _validate_strict_integer(
+        measurement["value"],
+        name=f"{name}.value",
+        minimum=minimum,
+        maximum=maximum,
+    )
     if measurement["unit"] != expected_unit:
         raise SchemaValidationError(
             f"{name}.unit must be {expected_unit!r}"
+        )
+
+
+def _validate_strict_integer(
+    value: Any,
+    *,
+    name: str,
+    minimum: int,
+    maximum: int,
+) -> None:
+    if type(value) is not int:
+        raise SchemaValidationError(f"{name} must be a Python integer")
+    if not minimum <= value <= maximum:
+        raise SchemaValidationError(
+            f"{name} must be between {minimum} and {maximum}"
         )
 
 

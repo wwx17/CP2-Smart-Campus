@@ -73,6 +73,23 @@ class HvacSchemaTests(unittest.TestCase):
         with self.assertRaisesRegex(SchemaValidationError, "Python integer"):
             validate_hvac_event(self.event)
 
+    def test_fan_speed_strict_integer_regression_after_helper_reuse(
+        self,
+    ) -> None:
+        accepted = deepcopy(self.event)
+        accepted["data"]["fan_speed"]["value"] = 600
+        validate_hvac_event(accepted)
+
+        for value in (True, 600.5, 600.0):
+            rejected = deepcopy(self.event)
+            rejected["data"]["fan_speed"]["value"] = value
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(
+                    SchemaValidationError,
+                    "Python integer",
+                ):
+                    validate_hvac_event(rejected)
+
     def test_status_specific_fan_speed_boundaries_are_accepted(self) -> None:
         cases = (
             ("off", 0),
