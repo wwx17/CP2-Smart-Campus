@@ -25,13 +25,14 @@ This checklist controls the incremental delivery of **Serverless Cloud with Even
 - [x] Define allowed door events, RFID outcomes, credential types, synthetic door identifiers, independent-event behavior, named event frequencies, cross-field rules, and a versioned raw-event example for access-control systems.
 - [x] Define booking and occupancy-related statuses, strict integer duration and attendee rules, synthetic identifier-only rooms, independent-event behavior, event frequencies, cross-field rules, and a versioned raw-event example for room-booking systems.
 - [ ] Use only fictitious device, location, room, booking, and RFID identifiers that cannot be linked to real people or systems.
-- [ ] Implement a configurable Python telemetry generator.
-- [ ] Allow each of the five supported sources to be generated independently and as part of a mixed scenario.
+- [x] Implement a configurable Python telemetry generator for all five local sources.
+- [x] Allow each source to be generated independently and in deterministic mixed scenarios with validated canonical weights.
 - [ ] Read endpoint, rate, duration, and scenario settings from arguments or environment variables.
 - [x] Support deterministic environmental generation through an optional random seed, deterministic UUIDs, and an explicit start time.
 - [x] Support deterministic HVAC generation using a fixed ordered status tuple, uniform selection, a fixed random-operation order, deterministic UUIDs, and an explicit start time.
 - [x] Support deterministic access-control generation using named ordered weight tables, derived cumulative thresholds, a fixed random-operation order, deterministic UUIDs, and an explicit start time.
 - [x] Support deterministic room-booking generation using named ordered weight tables, fixed attendee draws for every status, a locked sequence containing cancelled and no-show events, deterministic UUIDs, and an explicit start time.
+- [x] Support deterministic mixed generation using canonical weights, a fixed selector operation order, fresh one-event configurations, derived seeds, unchanged source generators, and a locked 100-event output digest.
 - [ ] Generate valid events and controlled invalid cases for every supported source.
 - [ ] Add unit tests covering every supported measurement/event type, ranges, units, timestamps, identifiers, allowed values, and reproducibility.
 - [x] Document environmental simulator usage and current limitations.
@@ -39,6 +40,7 @@ This checklist controls the incremental delivery of **Serverless Cloud with Even
 - [x] Document HVAC simulator usage, source selection, status and range rules, deterministic selection, and current limitations.
 - [x] Document access-control usage, source selection, enum and cross-field rules, distributions, independent-event behavior, privacy safeguards, and current limitations.
 - [x] Document room-booking usage, source selection, status and cross-field rules, distributions, identifier-only rooms, independent-event behavior, privacy safeguards, and current limitations.
+- [x] Document mixed-mode weights, canonical ordering, validation, deterministic seed strategy, fresh generator invocation, output behavior, and lack of cross-source correlation.
 
 **Completion evidence:** passing unit tests and sample synthetic output for all five supported sources, containing no real campus or personal data.
 

@@ -10,6 +10,7 @@ import sys
 
 from simulator.config import (
     DEFAULT_START_TIME,
+    MIXED_SOURCE,
     SUPPORTED_SOURCES,
     SimulatorConfig,
 )
@@ -25,6 +26,7 @@ from simulator.sources.access_control import generate_access_control_events
 from simulator.sources.energy import generate_energy_meter_events
 from simulator.sources.environmental import generate_environmental_events
 from simulator.sources.hvac import generate_hvac_events
+from simulator.sources.mixed import generate_mixed_events
 from simulator.sources.room_booking import generate_room_booking_events
 
 LOGGER_NAME = "smart_campus_simulator"
@@ -49,6 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--start-time", default=DEFAULT_START_TIME)
     parser.add_argument("--interval-seconds", type=float, default=1.0)
     parser.add_argument("--device-id")
+    parser.add_argument("--source-weights")
     parser.add_argument("--location-id", default="room-a101")
     parser.add_argument(
         "--log-level",
@@ -73,6 +76,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             device_id=arguments.device_id,
             location_id=arguments.location_id,
             log_level=arguments.log_level,
+            source_weights=arguments.source_weights,
         )
     except ConfigurationError as exc:
         parser.error(str(exc))
@@ -86,6 +90,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             ENERGY_METER_SOURCE: generate_energy_meter_events,
             HVAC_SYSTEM_SOURCE: generate_hvac_events,
             ROOM_BOOKING_SOURCE: generate_room_booking_events,
+            MIXED_SOURCE: generate_mixed_events,
         }[config.source]
         for event in generator(config):
             print(

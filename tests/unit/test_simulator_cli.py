@@ -111,6 +111,68 @@ class SimulatorCliTests(unittest.TestCase):
         )
         self.assertIn("source=room_booking_system", stderr)
 
+    def test_mixed_source_writes_json_lines_and_logs_to_stderr(self) -> None:
+        exit_code, stdout, stderr = self.run_cli(
+            ["--source", "mixed", "--count", "10", "--seed", "42"]
+        )
+        events = [json.loads(line) for line in stdout.splitlines()]
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(len(events), 10)
+        self.assertTrue(all(event["source"] != "mixed" for event in events))
+        self.assertIn("source=mixed", stderr)
+
+    def test_mixed_custom_weights_select_one_enabled_source(self) -> None:
+        weights = (
+            "room_booking_system=0,access_control_system=0,hvac_system=0,"
+            "energy_meter=0,environmental_sensor=100"
+        )
+        exit_code, stdout, _ = self.run_cli(
+            [
+                "--source",
+                "mixed",
+                "--count",
+                "5",
+                "--source-weights",
+                weights,
+            ]
+        )
+        events = [json.loads(line) for line in stdout.splitlines()]
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(
+            {event["source"] for event in events},
+            {"environmental_sensor"},
+        )
+
+    def test_invalid_mixed_cli_configuration_exits_with_code_two(self) -> None:
+        invalid_cases = (
+            ["--source", "mixed", "--device-id", "shared-device-001"],
+            [
+                "--source",
+                "mixed",
+                "--source-weights",
+                (
+                    "environmental_sensor=0,energy_meter=0,hvac_system=0,"
+                    "access_control_system=0,room_booking_system=0"
+                ),
+            ],
+            [
+                "--source",
+                "environmental_sensor",
+                "--source-weights",
+                (
+                    "environmental_sensor=20,energy_meter=20,hvac_system=20,"
+                    "access_control_system=20,room_booking_system=20"
+                ),
+            ],
+        )
+        for arguments in invalid_cases:
+            with self.subTest(arguments=arguments):
+                with self.assertRaises(SystemExit) as context:
+                    self.run_cli(arguments)
+                self.assertEqual(context.exception.code, 2)
+
     def test_explicit_device_id_overrides_each_source_default(self) -> None:
         for source in (
             "environmental_sensor",

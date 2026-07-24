@@ -2,7 +2,11 @@
 
 import unittest
 
-from simulator.config import SimulatorConfig
+from simulator.config import (
+    INDIVIDUAL_SOURCES,
+    MIXED_SOURCE,
+    SimulatorConfig,
+)
 from simulator.errors import ConfigurationError
 from simulator.schema import (
     ACCESS_CONTROL_SOURCE,
@@ -80,6 +84,85 @@ class SimulatorConfigTests(unittest.TestCase):
     def test_unsupported_source_is_rejected(self) -> None:
         with self.assertRaisesRegex(ConfigurationError, "source"):
             SimulatorConfig.from_values(source="unsupported_source")
+
+    def test_mixed_default_weights_use_canonical_order(self) -> None:
+        config = SimulatorConfig.from_values(source=MIXED_SOURCE)
+
+        self.assertEqual(
+            tuple(source for source, _ in config.source_weights),
+            INDIVIDUAL_SOURCES,
+        )
+        self.assertEqual(
+            tuple(weight for _, weight in config.source_weights),
+            (20, 20, 20, 20, 20),
+        )
+        self.assertIsNone(config.device_id)
+
+    def test_custom_weights_are_normalized_to_canonical_order(self) -> None:
+        weights = (
+            "room_booking_system=10,access_control_system=15,"
+            "hvac_system=20,energy_meter=25,environmental_sensor=30"
+        )
+
+        config = SimulatorConfig.from_values(
+            source=MIXED_SOURCE,
+            source_weights=weights,
+        )
+
+        self.assertEqual(
+            config.source_weights,
+            (
+                ("environmental_sensor", 30),
+                ("energy_meter", 25),
+                ("hvac_system", 20),
+                ("access_control_system", 15),
+                ("room_booking_system", 10),
+            ),
+        )
+
+    def test_invalid_mixed_weights_are_rejected(self) -> None:
+        valid_prefix = (
+            "environmental_sensor=20,energy_meter=20,hvac_system=20,"
+            "access_control_system=20,"
+        )
+        invalid_weights = (
+            valid_prefix + "room_booking_system=-1",
+            valid_prefix + "room_booking_system=20.5",
+            valid_prefix + "unknown_source=20",
+            (
+                "environmental_sensor=20,environmental_sensor=20,"
+                "energy_meter=20,hvac_system=20,"
+                "access_control_system=20,room_booking_system=20"
+            ),
+            "environmental_sensor=100",
+            (
+                "environmental_sensor=0,energy_meter=0,hvac_system=0,"
+                "access_control_system=0,room_booking_system=0"
+            ),
+        )
+
+        for weights in invalid_weights:
+            with self.subTest(weights=weights):
+                with self.assertRaises(ConfigurationError):
+                    SimulatorConfig.from_values(
+                        source=MIXED_SOURCE,
+                        source_weights=weights,
+                    )
+
+    def test_mixed_rejects_device_id_and_single_rejects_weights(self) -> None:
+        with self.assertRaises(ConfigurationError):
+            SimulatorConfig.from_values(
+                source=MIXED_SOURCE,
+                device_id="shared-device-001",
+            )
+        with self.assertRaises(ConfigurationError):
+            SimulatorConfig.from_values(
+                source=ENVIRONMENTAL_SOURCE,
+                source_weights=(
+                    "environmental_sensor=20,energy_meter=20,hvac_system=20,"
+                    "access_control_system=20,room_booking_system=20"
+                ),
+            )
 
 
 if __name__ == "__main__":

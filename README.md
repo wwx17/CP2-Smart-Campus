@@ -95,7 +95,8 @@ The supported arguments are:
 
 | Argument | Default | Purpose |
 | --- | --- | --- |
-| `--source` | `environmental_sensor` | Select any one of the five documented simulator sources |
+| `--source` | `environmental_sensor` | Select one source or `mixed` |
+| `--source-weights` | Equal mixed weights | Configure weights when `--source mixed` is selected |
 | `--count` | `1` | Number of events, from 1 to 10,000 |
 | `--seed` | `0` | Seed for deterministic readings and UUIDs |
 | `--start-time` | `2026-01-01T00:00:00Z` | Timezone-aware ISO 8601 timestamp for the first event |
@@ -347,13 +348,56 @@ Every room-booking event is an independent sample. The simulator does not requir
 
 If `--device-id` is omitted after selecting room booking, the source-specific default is `booking-system-001`. An explicitly supplied device ID is never overwritten.
 
+### Deterministic Mixed-Source Generation
+
+Mixed mode interleaves the five existing generators without changing their event schemas:
+
+```bash
+python3.12 -m simulator \
+  --source mixed \
+  --count 20 \
+  --seed 42 \
+  --start-time 2026-07-24T08:00:00Z \
+  --interval-seconds 5
+```
+
+The default weights are equal at 20 for each source. Custom weights use one comma-separated specification containing every source exactly once:
+
+```bash
+python3.12 -m simulator \
+  --source mixed \
+  --count 20 \
+  --seed 42 \
+  --source-weights environmental_sensor=30,energy_meter=25,hvac_system=20,access_control_system=15,room_booking_system=10
+```
+
+Custom input order does not affect selection. Weights are normalized into this canonical order before cumulative thresholds are calculated:
+
+```text
+environmental_sensor
+energy_meter
+hvac_system
+access_control_system
+room_booking_system
+```
+
+Weights must be non-negative integers, every source must be present exactly once, and the total must be positive. Zero may disable a source. Unknown, missing, duplicate, negative, fractional, malformed, and all-zero specifications are rejected. Weight configuration is rejected in single-source mode.
+
+Mixed generation uses an isolated selector RNG. For every output event it draws the source-selection value first and then a 128-bit derived event seed. It creates a fresh configuration with `count=1`, assigns the shared mixed timestamp, resolves the selected source's existing default device ID, and invokes that selected generator exactly once. Generator instances and random state are never reused between mixed events.
+
+Each emitted event is checked with its existing source validator and retains its original source schema. The mixed timeline is `start_time + index × interval_seconds`, serialized by the selected generator in UTC ending in `Z`. JSON Lines remain on standard output and the `source=mixed` completion log remains on standard error.
+
+Mixed mode rejects `--device-id` because one invocation may contain unrelated device types. Single-source device defaults and explicit overrides remain unchanged. The configured location is shared across the synthetic scenario.
+
+Mixed events are independent and uncorrelated. The feature does not infer relationships among environmental readings, energy usage, HVAC operation, access events, or room bookings.
+
 Run the local unit tests with:
 
 ```bash
 python3.12 -m unittest discover -s tests/unit -p "test_*.py"
 ```
 
-The simulator implements all five documented sources individually. Mixed-source generation, invalid-event generation, and AWS delivery remain unimplemented.
+The simulator implements all five documented sources individually and in deterministic mixed mode. Invalid-event generation and AWS delivery remain unimplemented.
 
 ## Prerequisites
 
@@ -500,4 +544,4 @@ Empty directories contain `.gitkeep` placeholders until their feature phase begi
 
 ## Current Status
 
-All five local simulator sources are implemented and independently selectable. No AWS resources have been deployed, no AWS calls are made, and mixed-source generation remains unimplemented. Further work must continue as a separately reviewed feature.
+All five local simulator sources and deterministic weighted mixed mode are implemented. No AWS resources have been deployed and no AWS calls are made. Further work must continue as a separately reviewed feature.

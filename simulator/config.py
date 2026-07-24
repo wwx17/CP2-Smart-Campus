@@ -17,13 +17,18 @@ from simulator.schema import (
 
 DEFAULT_START_TIME = "2026-01-01T00:00:00Z"
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
-SUPPORTED_SOURCES = {
-    ACCESS_CONTROL_SOURCE,
+MIXED_SOURCE = "mixed"
+INDIVIDUAL_SOURCES = (
     ENVIRONMENTAL_SOURCE,
     ENERGY_METER_SOURCE,
     HVAC_SYSTEM_SOURCE,
+    ACCESS_CONTROL_SOURCE,
     ROOM_BOOKING_SOURCE,
-}
+)
+SUPPORTED_SOURCES = set(INDIVIDUAL_SOURCES) | {MIXED_SOURCE}
+DEFAULT_MIXED_SOURCE_WEIGHTS = tuple(
+    (source, 20) for source in INDIVIDUAL_SOURCES
+)
 DEFAULT_DEVICE_IDS = {
     ACCESS_CONTROL_SOURCE: "access-controller-001",
     ENVIRONMENTAL_SOURCE: "env-sensor-001",
@@ -42,9 +47,10 @@ class SimulatorConfig:
     seed: int
     start_time: datetime
     interval_seconds: float
-    device_id: str
+    device_id: str | None
     location_id: str
     log_level: str
+    source_weights: tuple[tuple[str, int], ...] | None
 
     @classmethod
     def from_values(
@@ -58,6 +64,7 @@ class SimulatorConfig:
         device_id: str | None = None,
         location_id: str = "room-a101",
         log_level: str = "INFO",
+        source_weights: str | None = None,
     ) -> SimulatorConfig:
         """Validate raw values and construct an immutable configuration."""
         if source not in SUPPORTED_SOURCES:
@@ -91,9 +98,24 @@ class SimulatorConfig:
                 + ", ".join(sorted(VALID_LOG_LEVELS))
             )
 
-        resolved_device_id = (
-            device_id if device_id is not None else DEFAULT_DEVICE_IDS[source]
-        )
+        if source == MIXED_SOURCE:
+            if device_id is not None:
+                raise ConfigurationError(
+                    "device_id cannot be set when source is mixed"
+                )
+            resolved_device_id = None
+            normalized_source_weights = _parse_source_weights(source_weights)
+        else:
+            if source_weights is not None:
+                raise ConfigurationError(
+                    "source_weights can only be used when source is mixed"
+                )
+            resolved_device_id = (
+                device_id
+                if device_id is not None
+                else DEFAULT_DEVICE_IDS[source]
+            )
+            normalized_source_weights = None
 
         return cls(
             source=source,
@@ -104,4 +126,58 @@ class SimulatorConfig:
             device_id=resolved_device_id,
             location_id=location_id,
             log_level=normalized_level,
+            source_weights=normalized_source_weights,
         )
+
+
+def _parse_source_weights(
+    source_weights: str | None,
+) -> tuple[tuple[str, int], ...]:
+    if source_weights is None:
+        return DEFAULT_MIXED_SOURCE_WEIGHTS
+
+    parsed_weights: dict[str, int] = {}
+    for raw_entry in source_weights.split(","):
+        entry = raw_entry.strip()
+        if entry.count("=") != 1:
+            raise ConfigurationError(
+                "each source weight must use source=integer syntax"
+            )
+        source, raw_weight = (part.strip() for part in entry.split("=", 1))
+        if source not in INDIVIDUAL_SOURCES:
+            raise ConfigurationError(f"unknown weighted source: {source}")
+        if source in parsed_weights:
+            raise ConfigurationError(f"duplicate weighted source: {source}")
+        try:
+            weight = int(raw_weight)
+        except ValueError as exc:
+            raise ConfigurationError(
+                f"weight for {source} must be an integer"
+            ) from exc
+        if str(weight) != raw_weight:
+            raise ConfigurationError(
+                f"weight for {source} must be an integer"
+            )
+        if weight < 0:
+            raise ConfigurationError(
+                f"weight for {source} must be non-negative"
+            )
+        parsed_weights[source] = weight
+
+    missing_sources = [
+        source for source in INDIVIDUAL_SOURCES
+        if source not in parsed_weights
+    ]
+    if missing_sources:
+        raise ConfigurationError(
+            "source_weights is missing: " + ", ".join(missing_sources)
+        )
+
+    normalized = tuple(
+        (source, parsed_weights[source]) for source in INDIVIDUAL_SOURCES
+    )
+    if sum(weight for _, weight in normalized) == 0:
+        raise ConfigurationError(
+            "source_weights must contain at least one positive weight"
+        )
+    return normalized
