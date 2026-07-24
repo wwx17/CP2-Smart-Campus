@@ -71,7 +71,7 @@ Exact dependency versions will be pinned when implementation begins.
 
 ## Local Simulator Foundation
 
-The local simulator currently supports environmental sensors, energy meters, and HVAC systems. It generates validated events as newline-delimited JSON (JSON Lines), has no runtime dependencies outside the Python standard library, and performs no network or AWS calls.
+The local simulator currently supports environmental sensors, energy meters, HVAC systems, and access-control systems. It generates validated events as newline-delimited JSON (JSON Lines), has no runtime dependencies outside the Python standard library, and performs no network or AWS calls.
 
 Run it from the project root with Python 3.12:
 
@@ -95,7 +95,7 @@ The supported arguments are:
 
 | Argument | Default | Purpose |
 | --- | --- | --- |
-| `--source` | `environmental_sensor` | Select `environmental_sensor`, `energy_meter`, or `hvac_system` |
+| `--source` | `environmental_sensor` | Select `environmental_sensor`, `energy_meter`, `hvac_system`, or `access_control_system` |
 | `--count` | `1` | Number of events, from 1 to 10,000 |
 | `--seed` | `0` | Seed for deterministic readings and UUIDs |
 | `--start-time` | `2026-01-01T00:00:00Z` | Timezone-aware ISO 8601 timestamp for the first event |
@@ -247,13 +247,65 @@ Fan speed must be a Python integer: booleans, fractional floats, and whole-numbe
 
 If `--device-id` is omitted after selecting HVAC, the source-specific default is `hvac-unit-001`. An explicitly supplied device ID is never overwritten.
 
+### Access-Control Event Schema
+
+Select the access-control source with the existing `--source` option:
+
+```bash
+python3.12 -m simulator \
+  --source access_control_system \
+  --count 5 \
+  --seed 42 \
+  --start-time 2026-07-24T08:00:00Z \
+  --interval-seconds 5 \
+  --location-id building-a
+```
+
+An RFID access event uses the version `1.0` envelope:
+
+```json
+{
+  "schema_version": "1.0",
+  "event_id": "bdd640fb-0667-4ad1-9c80-317fa3b1799d",
+  "event_time": "2026-07-24T08:00:00Z",
+  "source": "access_control_system",
+  "event_type": "rfid_access",
+  "data": {
+    "access_result": "granted",
+    "credential_type": "rfid_card",
+    "door_id": "door-003"
+  },
+  "metadata": {
+    "device_id": "access-controller-001",
+    "location_id": "building-a"
+  }
+}
+```
+
+Allowed event types and combinations are:
+
+| Event type | Access result | Credential type |
+| --- | --- | --- |
+| `rfid_access` | `granted` or `denied` | `rfid_card` |
+| `door_opened` | `not_applicable` | `none` |
+| `door_closed` | `not_applicable` | `none` |
+| `door_forced_open` | `not_applicable` | `none` |
+
+The generator uses named ordered weight tables: RFID access `80%`, door opened `9%`, door closed `9%`, and forced open `2%`. Within RFID access events, the result is granted `92%` and denied `8%`. Cumulative selection thresholds are derived from these constants.
+
+Every event consumes random operations in the fixed order UUID, event-type draw, RFID-outcome draw, then door-selection draw. The outcome draw is consumed even for door events, keeping the sequence stable. Synthetic door IDs are selected uniformly from `door-001`, `door-002`, and `door-003`; no RFID credential identifier or personal data is emitted.
+
+Every generated access-control event is an independent sample. The simulator retains no implicit door state, does not require `door_opened` to follow `rfid_access`, does not pair opened and closed events, and does not infer a relationship between adjacent events. Stateful door behavior is outside this feature.
+
+If `--device-id` is omitted after selecting access control, the source-specific default is `access-controller-001`. An explicitly supplied device ID is never overwritten.
+
 Run the local unit tests with:
 
 ```bash
 python3.12 -m unittest discover -s tests/unit -p "test_*.py"
 ```
 
-The simulator currently implements only `environmental_sensor`, `energy_meter`, and `hvac_system`. Access-control, room-booking, mixed-source generation, invalid-event generation, and AWS delivery remain unimplemented.
+The simulator currently implements `environmental_sensor`, `energy_meter`, `hvac_system`, and `access_control_system`. Room booking, mixed-source generation, invalid-event generation, and AWS delivery remain unimplemented.
 
 ## Prerequisites
 
@@ -400,4 +452,4 @@ Empty directories contain `.gitkeep` placeholders until their feature phase begi
 
 ## Current Status
 
-The local environmental-sensor, energy-meter, and HVAC simulator sources are implemented. No AWS resources have been deployed, no AWS calls are made, and the other two approved simulator sources remain unimplemented. Further work must continue as a separately reviewed feature.
+The local environmental-sensor, energy-meter, HVAC, and access-control simulator sources are implemented. No AWS resources have been deployed, no AWS calls are made, and room booking remains unimplemented. Further work must continue as a separately reviewed feature.

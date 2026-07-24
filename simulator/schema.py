@@ -37,6 +37,15 @@ HVAC_FAN_SPEED_RANGES_RPM = {
 }
 HVAC_ROOM_TEMPERATURE_MIN_CELSIUS = 18.0
 HVAC_ROOM_TEMPERATURE_MAX_CELSIUS = 32.0
+ACCESS_CONTROL_SOURCE = "access_control_system"
+ACCESS_CONTROL_EVENT_TYPES = (
+    "rfid_access",
+    "door_opened",
+    "door_closed",
+    "door_forced_open",
+)
+ACCESS_RESULTS = ("granted", "denied", "not_applicable")
+CREDENTIAL_TYPES = ("rfid_card", "none")
 
 _IDENTIFIER_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _EVENT_FIELDS = {
@@ -330,11 +339,94 @@ def validate_hvac_event(event: dict[str, Any]) -> None:
     _validate_metadata(event["metadata"])
 
 
+def create_access_control_event(
+    *,
+    event_id: UUID,
+    event_time: datetime,
+    event_type: str,
+    access_result: str,
+    credential_type: str,
+    door_id: str,
+    device_id: str,
+    location_id: str,
+) -> dict[str, Any]:
+    """Create and validate one independent access-control event."""
+    event: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "event_id": str(event_id),
+        "event_time": format_utc_timestamp(event_time),
+        "source": ACCESS_CONTROL_SOURCE,
+        "event_type": event_type,
+        "data": {
+            "access_result": access_result,
+            "credential_type": credential_type,
+            "door_id": door_id,
+        },
+        "metadata": {
+            "device_id": device_id,
+            "location_id": location_id,
+        },
+    }
+    validate_access_control_event(event)
+    return event
+
+
+def validate_access_control_event(event: dict[str, Any]) -> None:
+    """Validate the version 1.0 access-control event contract."""
+    _validate_event_envelope(
+        event,
+        expected_source=ACCESS_CONTROL_SOURCE,
+        expected_event_type=ACCESS_CONTROL_EVENT_TYPES,
+    )
+
+    data = event["data"]
+    if not isinstance(data, dict):
+        raise SchemaValidationError("data must be a JSON object")
+    _require_exact_fields(
+        data,
+        {"access_result", "credential_type", "door_id"},
+        "data",
+    )
+
+    access_result = data["access_result"]
+    credential_type = data["credential_type"]
+    if access_result not in ACCESS_RESULTS:
+        raise SchemaValidationError(
+            "access_result must be one of " + ", ".join(ACCESS_RESULTS)
+        )
+    if credential_type not in CREDENTIAL_TYPES:
+        raise SchemaValidationError(
+            "credential_type must be one of " + ", ".join(CREDENTIAL_TYPES)
+        )
+    _validate_identifier(data["door_id"], "door_id")
+
+    if event["event_type"] == "rfid_access":
+        if access_result not in ("granted", "denied"):
+            raise SchemaValidationError(
+                "rfid_access requires access_result granted or denied"
+            )
+        if credential_type != "rfid_card":
+            raise SchemaValidationError(
+                "rfid_access requires credential_type 'rfid_card'"
+            )
+    else:
+        if access_result != "not_applicable":
+            raise SchemaValidationError(
+                "door events require access_result 'not_applicable'"
+            )
+        if credential_type != "none":
+            raise SchemaValidationError(
+                "door events require credential_type 'none'"
+            )
+
+    _validate_metadata(event["metadata"])
+
+
 def _validate_event_envelope(
     event: Any,
     *,
     expected_source: str,
-    expected_event_type: str,
+    expected_event_type: str | tuple[str, ...],
 ) -> None:
     if not isinstance(event, dict):
         raise SchemaValidationError("event must be a JSON object")
@@ -348,9 +440,14 @@ def _validate_event_envelope(
         raise SchemaValidationError(
             f"source must be {expected_source!r}"
         )
-    if event["event_type"] != expected_event_type:
+    if isinstance(expected_event_type, str):
+        if event["event_type"] != expected_event_type:
+            raise SchemaValidationError(
+                f"event_type must be {expected_event_type!r}"
+            )
+    elif event["event_type"] not in expected_event_type:
         raise SchemaValidationError(
-            f"event_type must be {expected_event_type!r}"
+            "event_type must be one of " + ", ".join(expected_event_type)
         )
 
     try:

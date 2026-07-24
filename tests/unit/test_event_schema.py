@@ -7,10 +7,14 @@ from uuid import UUID
 
 from simulator.errors import SchemaValidationError
 from simulator.schema import (
+    create_energy_meter_event,
     create_environmental_event,
+    create_hvac_event,
     format_utc_timestamp,
     parse_aware_timestamp,
+    validate_energy_meter_event,
     validate_environmental_event,
+    validate_hvac_event,
 )
 
 
@@ -122,6 +126,50 @@ class EventSchemaTests(unittest.TestCase):
         )
 
         self.assertEqual(event["event_time"], "2026-07-24T08:00:00Z")
+
+    def test_single_event_type_validators_reject_wrong_types(self) -> None:
+        event_id = UUID("12345678-1234-4234-8234-123456789abc")
+        event_time = datetime(2026, 7, 24, 8, tzinfo=timezone.utc)
+        environmental = create_environmental_event(
+            event_id=event_id,
+            event_time=event_time,
+            temperature=24.5,
+            humidity=58.2,
+            device_id="env-sensor-001",
+            location_id="room-a101",
+        )
+        energy = create_energy_meter_event(
+            event_id=event_id,
+            event_time=event_time,
+            voltage=230.0,
+            current=10.0,
+            power_consumption=2_070.0,
+            device_id="energy-meter-001",
+            location_id="building-a",
+        )
+        hvac = create_hvac_event(
+            event_id=event_id,
+            event_time=event_time,
+            operating_status="cooling",
+            fan_speed=1_000,
+            room_temperature=24.3,
+            device_id="hvac-unit-001",
+            location_id="room-a101",
+        )
+
+        cases = (
+            (environmental, validate_environmental_event),
+            (energy, validate_energy_meter_event),
+            (hvac, validate_hvac_event),
+        )
+        for event, validator in cases:
+            event["event_type"] = "rfid_access"
+            with self.subTest(source=event["source"]):
+                with self.assertRaisesRegex(
+                    SchemaValidationError,
+                    "event_type must be",
+                ):
+                    validator(event)
 
 
 if __name__ == "__main__":

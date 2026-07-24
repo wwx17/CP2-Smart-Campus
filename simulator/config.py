@@ -7,6 +7,7 @@ from datetime import datetime
 
 from simulator.errors import ConfigurationError, SchemaValidationError
 from simulator.schema import (
+    ACCESS_CONTROL_SOURCE,
     ENERGY_METER_SOURCE,
     ENVIRONMENTAL_SOURCE,
     HVAC_SYSTEM_SOURCE,
@@ -16,11 +17,13 @@ from simulator.schema import (
 DEFAULT_START_TIME = "2026-01-01T00:00:00Z"
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 SUPPORTED_SOURCES = {
+    ACCESS_CONTROL_SOURCE,
     ENVIRONMENTAL_SOURCE,
     ENERGY_METER_SOURCE,
     HVAC_SYSTEM_SOURCE,
 }
 DEFAULT_DEVICE_IDS = {
+    ACCESS_CONTROL_SOURCE: "access-controller-001",
     ENVIRONMENTAL_SOURCE: "env-sensor-001",
     ENERGY_METER_SOURCE: "energy-meter-001",
     HVAC_SYSTEM_SOURCE: "hvac-unit-001",
