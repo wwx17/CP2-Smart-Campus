@@ -1,0 +1,144 @@
+# Implementation Checklist
+
+This checklist controls the incremental delivery of **Serverless Cloud with Event-Driven Data Pipeline for Smart Campus on AWS**. Complete one feature at a time. Explain, test, and document each feature before starting the next one. A checked item must represent verified work, not an intention.
+
+## 1. AWS Environment Setup
+
+- [ ] Select and document the development AWS Region.
+- [ ] Configure local AWS CLI authentication outside the repository using an approved profile or role.
+- [ ] Confirm that no credentials or account-specific secrets are stored in tracked files.
+- [ ] Confirm access to the approved AWS services with least-privilege permissions.
+- [ ] Configure an AWS Budget and cost notifications.
+- [ ] Select and document the Python and AWS SAM CLI versions.
+- [ ] Create the initial SAM/CloudFormation template for an isolated development stack.
+- [ ] Add common project/environment tags and resource naming parameters.
+- [ ] Validate the infrastructure template locally.
+- [ ] Document setup, verification, teardown, and troubleshooting steps.
+
+**Completion evidence:** version output, successful identity/Region checks with sensitive values redacted, template validation, and documented cost controls.
+
+## 2. Simulated Data Generation
+
+- [x] Define ranges, units, locations, sampling intervals, and a versioned raw-event example for environmental-sensor temperature and humidity readings.
+- [ ] Define ranges, units, locations, sampling rates, and versioned raw-event examples for energy-meter voltage, current, and power-consumption readings.
+- [ ] Define allowed statuses, fan-speed ranges and units, room-temperature ranges and units, sampling rates, and versioned raw-event examples for HVAC systems.
+- [ ] Define allowed door events and RFID access outcomes, event frequencies, and versioned raw-event examples for access-control systems.
+- [ ] Define room-reservation states, occupancy representation, event frequencies, and versioned raw-event examples for room-booking systems.
+- [ ] Use only fictitious device, location, room, booking, and RFID identifiers that cannot be linked to real people or systems.
+- [ ] Implement a configurable Python telemetry generator.
+- [ ] Allow each of the five supported sources to be generated independently and as part of a mixed scenario.
+- [ ] Read endpoint, rate, duration, and scenario settings from arguments or environment variables.
+- [x] Support deterministic environmental generation through an optional random seed, deterministic UUIDs, and an explicit start time.
+- [ ] Generate valid events and controlled invalid cases for every supported source.
+- [ ] Add unit tests covering every supported measurement/event type, ranges, units, timestamps, identifiers, allowed values, and reproducibility.
+- [x] Document environmental simulator usage and current limitations.
+
+**Completion evidence:** passing unit tests and sample synthetic output for all five supported sources, containing no real campus or personal data.
+
+## 3. Ingestion
+
+- [ ] Define ingestion request and response contracts.
+- [ ] Add API Gateway and ingestion Lambda infrastructure.
+- [ ] Configure authentication, throttling, request-size limits, and structured access logs.
+- [ ] Validate basic request shape before accepting an event.
+- [ ] Add trusted correlation metadata without overwriting the producer event ID.
+- [ ] Publish accepted raw events to the EventBridge custom bus.
+- [ ] Return safe errors without leaking internal information.
+- [ ] Add unit, integration, and smoke tests.
+- [ ] Document configuration, deployment, and API usage.
+
+**Completion evidence:** tested accepted/rejected requests, observable EventBridge publication, and least-privilege IAM review.
+
+## 4. Validation and Normalisation
+
+- [ ] Define and document the canonical event schema and supported versions.
+- [ ] Define canonical validation and normalisation rules for every measurement/event produced by the five supported simulator sources.
+- [ ] Implement required-field, type, timestamp, range, enum, and unit validation.
+- [ ] Normalise units, timestamps, identifiers, and field names consistently.
+- [ ] Preserve event and correlation identifiers.
+- [ ] Define safe handling for invalid or unsupported events.
+- [ ] Publish valid canonical events for downstream routing.
+- [ ] Add contract and unit tests for valid, invalid, boundary, and version cases.
+- [ ] Record validation metrics without logging sensitive payloads.
+
+**Completion evidence:** passing schema tests, documented examples, and verified valid/invalid processing paths.
+
+## 5. EventBridge Routing
+
+- [ ] Define event sources, detail types, and routing attributes.
+- [ ] Add rules for storage and alerting consumers.
+- [ ] Ensure rule patterns are narrow and version-aware.
+- [ ] Configure retry and failure-handling behaviour.
+- [ ] Grant only required target invocation permissions.
+- [ ] Test matching and non-matching event examples.
+- [ ] Add metrics and alarms for failed delivery.
+- [ ] Document how to add a new consumer safely.
+
+**Completion evidence:** integration tests proving expected routes, rejected non-matches, retries, and failure visibility.
+
+## 6. S3 and DynamoDB Storage
+
+- [ ] Define the historical S3 object format and partition strategy.
+- [ ] Define the DynamoDB partition/sort keys and access patterns.
+- [ ] Configure encryption, public-access blocking, retention, and lifecycle policies.
+- [ ] Implement idempotent S3 and DynamoDB storage consumers.
+- [ ] Preserve schema version and event lineage.
+- [ ] Configure on-demand or justified provisioned DynamoDB capacity.
+- [ ] Add unit and integration tests for writes, duplicates, failures, and current-state updates.
+- [ ] Document data layout, access patterns, retention, and estimated storage cost.
+
+**Completion evidence:** verified records in both stores, duplicate-handling tests, and security/configuration review.
+
+## 7. Alerting
+
+- [ ] Define alert rules, severity levels, thresholds, and cooldown/deduplication behaviour.
+- [ ] Add the alerting Lambda and SNS topic/subscription infrastructure.
+- [ ] Verify notification destinations without committing addresses or credentials.
+- [ ] Prevent duplicate or excessive notifications.
+- [ ] Include useful context without exposing sensitive data.
+- [ ] Add unit tests for threshold boundaries and suppression logic.
+- [ ] Add an integration test using a controlled alert event.
+- [ ] Document subscription confirmation, testing, and disabling alerts.
+
+**Completion evidence:** one controlled end-to-end alert, passing boundary tests, and verified suppression behaviour.
+
+## 8. Athena and QuickSight Analytics
+
+- [ ] Select an efficient analytical format and document the decision.
+- [ ] Define Glue Data Catalog databases and tables for the S3 layout.
+- [ ] Configure a restricted Athena query-results location and workgroup.
+- [ ] Create and test reusable Athena queries for capstone questions.
+- [ ] Measure scanned data and query duration.
+- [ ] Configure a least-privilege QuickSight data source and dataset.
+- [ ] Build dashboards for environmental, occupancy, energy, and alert trends.
+- [ ] Document refresh behaviour, dashboard definitions, and screenshots using synthetic data.
+
+**Completion evidence:** reproducible queries, recorded scan metrics, and a working dashboard backed by synthetic data.
+
+## 9. Automated Testing
+
+- [ ] Maintain unit tests for all business logic and handlers.
+- [ ] Maintain contract tests for each supported event schema.
+- [ ] Maintain isolated integration tests for AWS service boundaries.
+- [ ] Add an end-to-end test from simulator input to storage and alert outcomes.
+- [ ] Add formatting, linting, type, template, and credential checks.
+- [ ] Make test fixtures deterministic and free of real data.
+- [ ] Document test commands, required environment variables, and cleanup.
+- [ ] Record coverage and known testing limitations.
+
+**Completion evidence:** repeatable automated test report with failures resolved or explicitly documented.
+
+## 10. Performance and Cost Evaluation
+
+- [ ] Define low, expected, and peak workload profiles with event rates and durations.
+- [ ] Define latency, throughput, reliability, and cost success criteria.
+- [ ] Run repeatable load tests against an isolated stack.
+- [ ] Record p50, p95, and p99 latency where feasible.
+- [ ] Record throughput, errors, throttles, retries, concurrency, and data volume.
+- [ ] Estimate or obtain per-service cost for every workload profile.
+- [ ] Compare results with the project criteria and discuss limitations.
+- [ ] Identify practical performance and cost optimisations.
+- [ ] Store sanitised results and methodology under `results/`.
+- [ ] Tear down temporary resources and verify cleanup.
+
+**Completion evidence:** dated, reproducible measurements; cost calculations with assumptions; conclusions; and confirmed resource cleanup.

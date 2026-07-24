@@ -1,0 +1,87 @@
+"""Command-line interface for local simulator execution."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+from collections.abc import Sequence
+import sys
+
+from simulator.config import DEFAULT_START_TIME, SimulatorConfig
+from simulator.errors import ConfigurationError, SimulatorError
+from simulator.sources.environmental import generate_environmental_events
+
+LOGGER_NAME = "smart_campus_simulator"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Create the simulator argument parser."""
+    parser = argparse.ArgumentParser(
+        prog="python -m simulator",
+        description=(
+            "Generate deterministic local environmental-sensor events as "
+            "newline-delimited JSON."
+        ),
+    )
+    parser.add_argument("--count", type=int, default=1)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--start-time", default=DEFAULT_START_TIME)
+    parser.add_argument("--interval-seconds", type=float, default=1.0)
+    parser.add_argument("--device-id", default="env-sensor-001")
+    parser.add_argument("--location-id", default="room-a101")
+    parser.add_argument(
+        "--log-level",
+        default="INFO",
+        choices=("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"),
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the simulator and return a process exit code."""
+    parser = build_parser()
+    arguments = parser.parse_args(argv)
+
+    try:
+        config = SimulatorConfig.from_values(
+            count=arguments.count,
+            seed=arguments.seed,
+            start_time=arguments.start_time,
+            interval_seconds=arguments.interval_seconds,
+            device_id=arguments.device_id,
+            location_id=arguments.location_id,
+            log_level=arguments.log_level,
+        )
+    except ConfigurationError as exc:
+        parser.error(str(exc))
+
+    logger = _configure_logger(config.log_level)
+    try:
+        generated_count = 0
+        for event in generate_environmental_events(config):
+            print(
+                json.dumps(event, sort_keys=True, separators=(",", ":")),
+                file=sys.stdout,
+            )
+            generated_count += 1
+    except SimulatorError as exc:
+        logger.error("simulation_failed error=%s", exc)
+        return 1
+
+    logger.info(
+        "simulation_complete source=environmental_sensor event_count=%d",
+        generated_count,
+    )
+    return 0
+
+
+def _configure_logger(log_level: str) -> logging.Logger:
+    logger = logging.getLogger(LOGGER_NAME)
+    logger.handlers.clear()
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(log_level)
+    logger.propagate = False
+    return logger

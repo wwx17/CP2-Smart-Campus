@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smart-campus-simulator"
+version = "0.1.0"
+description = "Local synthetic event simulator for the Smart Campus capstone project"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.setuptools.packages.find]
+include = ["simulator*"]

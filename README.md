@@ -1,0 +1,293 @@
+# Serverless Cloud with Event-Driven Data Pipeline for Smart Campus on AWS
+
+## Project Overview
+
+This university capstone project proposes a serverless, event-driven platform for collecting, validating, storing, alerting on, and analysing simulated smart-campus sensor data. The design prioritises loose coupling, scalability, observability, security, and measurable cost and performance.
+
+The initial use cases include environmental readings, room occupancy, energy consumption, and equipment-status events. The repository is currently documentation and scaffolding only; implementation will proceed one tested feature at a time.
+
+## Problem Statement
+
+Campus systems commonly produce data in different formats and at uneven rates. A tightly coupled pipeline is difficult to scale, operate, and extend. This project investigates whether managed AWS services and event-driven routing can provide a practical pipeline that handles these variations while remaining suitable for a capstone budget.
+
+## Objectives and Scope
+
+- Generate realistic but synthetic smart-campus telemetry.
+- Ingest events through a controlled serverless API.
+- validate and normalise records into a versioned canonical schema.
+- Route events without tightly coupling producers and consumers.
+- Retain analytical history in Amazon S3 and current state in DynamoDB.
+- Send alerts when configured conditions are met.
+- Query historical data with Athena and visualise it with QuickSight.
+- Evaluate correctness, latency, throughput, reliability, and estimated cost.
+
+Real physical sensors, production workloads, and machine-learning models are outside the initial scope.
+
+## Project Architecture Overview
+
+The proposed logical flow is:
+
+```text
+Python simulator
+      |
+      v
+Amazon API Gateway -> ingestion Lambda -> EventBridge custom event bus
+                                              |
+                                  validation/normalisation Lambda
+                                              |
+                                  normalised EventBridge events
+                                    /         |          \
+                                   v          v           v
+                                  S3      DynamoDB   alerting Lambda
+                                   |                      |
+                              Glue/Athena                SNS
+                                   |
+                              QuickSight
+```
+
+CloudWatch provides logs, metrics, alarms, and operational visibility. IAM roles grant each component only the permissions it needs. Invalid events will be logged safely and directed to a defined failure-handling path during implementation.
+
+## End-to-End Event Flow
+
+1. The Python simulator creates synthetic sensor readings with no personal data.
+2. API Gateway receives authenticated requests and invokes the ingestion Lambda.
+3. The ingestion function adds trusted metadata and publishes a raw event to EventBridge.
+4. A validation function checks required fields, types, ranges, timestamps, and schema versions, then creates a canonical event.
+5. EventBridge rules route normalised events to storage and alerting consumers.
+6. Historical records are written to partitioned S3 objects; the latest device state is maintained in DynamoDB.
+7. Alert-worthy readings trigger notifications through an alerting Lambda and Amazon SNS.
+8. AWS Glue Data Catalog and Athena expose historical data for QuickSight dashboards.
+
+## System Requirements
+
+- Python 3.12 or a later project-approved Python 3 release
+- AWS CLI v2
+- AWS SAM CLI for local validation, packaging, and deployment
+- Git
+- A POSIX-compatible terminal on macOS, Linux, or Windows Subsystem for Linux
+- Internet access for AWS API calls and dependency installation
+
+Exact dependency versions will be pinned when implementation begins.
+
+## Local Simulator Foundation
+
+The first implemented feature is a local-only environmental-sensor simulator. It generates validated temperature and humidity events as newline-delimited JSON (JSON Lines). It has no runtime dependencies outside the Python standard library and performs no network or AWS calls.
+
+Run it from the project root with Python 3.12:
+
+```bash
+python3.12 -m simulator \
+  --count 3 \
+  --seed 42 \
+  --start-time 2026-07-24T08:00:00Z \
+  --interval-seconds 5 \
+  --device-id env-sensor-001 \
+  --location-id room-a101
+```
+
+Each output line is an independent JSON event. Informational logs are written to standard error, allowing standard output to be redirected safely:
+
+```bash
+python3.12 -m simulator --count 10 --seed 42 > events.jsonl
+```
+
+The supported arguments are:
+
+| Argument | Default | Purpose |
+| --- | --- | --- |
+| `--count` | `1` | Number of events, from 1 to 10,000 |
+| `--seed` | `0` | Seed for deterministic readings and UUIDs |
+| `--start-time` | `2026-01-01T00:00:00Z` | Timezone-aware ISO 8601 timestamp for the first event |
+| `--interval-seconds` | `1.0` | Non-negative interval between event timestamps |
+| `--device-id` | `env-sensor-001` | Fictitious lowercase device identifier |
+| `--location-id` | `room-a101` | Fictitious lowercase location identifier |
+| `--log-level` | `INFO` | Python logging level |
+
+Supplying the same complete configuration produces identical JSON output. Generated UUID version 4 identifiers are standards-compliant but are derived from the isolated seeded random generator rather than `uuid.uuid4()`.
+
+Timestamps must include timezone information. UTC timestamps ending in `Z` and ISO 8601 timestamps with an explicit offset are accepted; naive timestamps are rejected. Internally, timestamps are timezone-aware and every generated timestamp is serialised in UTC ending in `Z`.
+
+### Environmental Event Schema
+
+The initial schema version is `1.0`:
+
+```json
+{
+  "schema_version": "1.0",
+  "event_id": "46685257-bdd6-40fb-8667-1ad11c80317f",
+  "event_time": "2026-07-24T08:00:00Z",
+  "source": "environmental_sensor",
+  "event_type": "environmental_reading",
+  "data": {
+    "temperature": {
+      "value": 26.9,
+      "unit": "celsius"
+    },
+    "humidity": {
+      "value": 43.75,
+      "unit": "percent"
+    }
+  },
+  "metadata": {
+    "device_id": "env-sensor-001",
+    "location_id": "room-a101"
+  }
+}
+```
+
+Temperature is generated and validated from `18.0` through `30.0` degrees Celsius. Humidity is generated and validated from `30.0` through `80.0` percent. Numeric values must be finite and cannot be booleans. The schema requires exact envelope, data, and metadata fields; valid UUIDs; approved units; and non-empty lowercase synthetic identifiers containing only letters, digits, and hyphens.
+
+Run the local unit tests with:
+
+```bash
+python3.12 -m unittest discover -s tests/unit -p "test_*.py"
+```
+
+This foundation deliberately implements only `environmental_sensor`. Energy, HVAC, access-control, room-booking, mixed-source generation, invalid-event generation, and AWS delivery remain unimplemented.
+
+## Prerequisites
+
+- An AWS account intended for development or education
+- An AWS IAM identity with only the permissions required for the current phase
+- AWS CLI authentication configured outside this repository
+- A selected AWS Region with the required services available
+- A verified SNS destination before alert tests
+- QuickSight enabled in the chosen Region before dashboard work
+- Local Python virtual environment
+- AWS Budgets or equivalent cost notifications configured before deployment
+
+No real AWS access keys, secret keys, session tokens, account numbers, or passwords belong in this repository.
+
+## AWS Services Used
+
+| Service | Planned responsibility |
+| --- | --- |
+| Amazon API Gateway | Managed telemetry ingestion endpoint |
+| AWS Lambda | Ingestion, validation, normalisation, storage, and alert processing |
+| Amazon EventBridge | Custom event bus and content-based routing |
+| Amazon S3 | Durable, partitioned historical data lake |
+| Amazon DynamoDB | Low-latency current device state and operational records |
+| Amazon SNS | Alert notification delivery |
+| AWS Glue Data Catalog | Table metadata for stored analytical data |
+| Amazon Athena | Serverless SQL queries over S3 data |
+| Amazon QuickSight | Dashboards and visual analytics |
+| Amazon CloudWatch | Logs, metrics, dashboards, and alarms |
+| AWS IAM | Least-privilege identities and resource access |
+| AWS CloudFormation / SAM | Repeatable infrastructure deployment |
+| AWS Budgets | Cost monitoring and notifications |
+
+## Supported Simulated Event Sources
+
+The simulator is limited initially to the following five source categories. Source identifiers use `snake_case`; measurements and event details belong in the event's `data` object.
+
+| Simulated source | Source identifier | Supported measurements or events |
+| --- | --- | --- |
+| Environmental Sensor | `environmental_sensor` | Temperature and humidity readings |
+| Energy Meter | `energy_meter` | Voltage, current, and power-consumption readings |
+| HVAC System | `hvac_system` | Operating status, fan speed, and room-temperature readings |
+| Access Control System | `access_control_system` | Door events and RFID card-access events |
+| Room Booking System | `room_booking_system` | Room-reservation and occupancy events |
+
+These sources enable environmental monitoring, energy analysis, HVAC operational monitoring, access-flow evaluation, and comparisons between room reservations and actual occupancy. All generated data must use fictitious device, room, location, booking, and RFID identifiers. Simulated RFID values must not represent or be linkable to real people or cards.
+
+Adding another source category or measurement is a documented schema change and is outside the initial implementation scope unless reviewed and approved first.
+
+## Project Milestones
+
+The implementation follows ten phases, each with explicit completion criteria in [the implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md):
+
+1. AWS environment setup
+2. Simulated data generation
+3. Ingestion
+4. Validation and normalisation
+5. EventBridge routing
+6. S3 and DynamoDB storage
+7. Alerting
+8. Athena and QuickSight analytics
+9. Automated testing
+10. Performance and cost evaluation
+
+Only one feature should be implemented at a time. Each feature must be explained and tested before work moves to the next feature.
+
+## Deployment Workflow
+
+The intended workflow for each deployable increment is:
+
+1. Select one checklist feature and define its acceptance criteria.
+2. Implement locally using environment variables for configuration.
+3. Run formatting, static checks, and automated tests.
+4. Validate the SAM/CloudFormation template locally.
+5. Review the generated infrastructure change set.
+6. Deploy to an isolated development stack.
+7. Run smoke and integration tests, inspect CloudWatch telemetry, and record results.
+8. Remove temporary resources when the evaluation is complete.
+
+Production deployment is not part of the initial capstone scope.
+
+## Testing Strategy
+
+- **Unit tests:** Validate pure business logic, schemas, transformations, and error handling without AWS access.
+- **Contract tests:** Check raw and canonical events against versioned schema expectations.
+- **Integration tests:** Exercise deployed AWS service boundaries in a dedicated test stack.
+- **End-to-end tests:** Send simulated data and verify routing, storage, alerts, and queries.
+- **Performance tests:** Measure throughput, end-to-end latency, failure rate, retry behaviour, and concurrency.
+- **Cost evaluation:** Estimate and record per-service usage under defined workload scenarios.
+- **Security checks:** Scan for credentials, overly broad IAM permissions, unsafe logs, and unencrypted storage.
+
+Tests must be deterministic where possible and must not depend on real campus or personal data.
+
+## Security and Credential Handling
+
+- Never commit credentials or other secrets.
+- Use AWS CLI profiles, IAM roles, or short-lived credentials configured outside the repository.
+- Read configuration such as table names, bucket names, event-bus names, and alert topics from environment variables.
+- Apply least-privilege IAM policies and avoid wildcard permissions unless documented and justified.
+- Encrypt data in transit and at rest using AWS-managed encryption initially.
+- Avoid logging secrets, authentication headers, or sensitive event payloads.
+- Keep `.env` and local AWS configuration files out of version control.
+
+## Performance and Cost Evaluation
+
+Evaluation will use reproducible workload profiles with defined event rates and durations. Results will capture p50/p95/p99 latency where feasible, successful and failed events, throttling, retry behaviour, Lambda duration and concurrency, storage/query volume, and estimated AWS charges. Assumptions and raw results will be stored under `results/` without credentials or sensitive identifiers.
+
+## Folder Structure
+
+```text
+.
+├── AGENTS.md                         # Engineering and agent contribution rules
+├── README.md                         # Project proposal and operating guide
+├── analytics/
+│   ├── athena/                       # Athena definitions and queries
+│   └── quicksight/                   # Dashboard documentation and assets
+├── docs/
+│   └── IMPLEMENTATION_CHECKLIST.md   # Phase-by-phase delivery checklist
+├── infrastructure/                   # SAM/CloudFormation infrastructure
+├── results/                          # Sanitised evaluation outputs
+├── simulator/                        # Synthetic telemetry generator
+├── src/
+│   ├── alerting/                     # Alert evaluation and notification
+│   ├── ingestion/                    # API ingestion handler
+│   ├── shared/                       # Shared schemas and utilities
+│   ├── storage/                      # S3 and DynamoDB consumers
+│   └── validation/                   # Validation and normalisation
+└── tests/
+    ├── integration/
+    ├── performance/
+    └── unit/
+```
+
+Empty directories contain `.gitkeep` placeholders until their feature phase begins.
+
+## Future Enhancements
+
+- Connect controlled physical IoT devices through AWS IoT Core.
+- Add replay and dead-letter recovery workflows.
+- Introduce schema discovery or a formal schema registry.
+- Add anomaly detection and forecasting after a reliable baseline is established.
+- Support multi-campus tenancy and fine-grained data access.
+- Add automated CI/CD with security and infrastructure policy checks.
+- Evaluate alternative storage formats such as Parquet and compaction strategies.
+
+## Current Status
+
+The local environmental-sensor simulator foundation is implemented. No AWS resources have been deployed, no AWS calls are made, and the other four approved simulator sources remain unimplemented. Further work must continue as a separately reviewed feature.
