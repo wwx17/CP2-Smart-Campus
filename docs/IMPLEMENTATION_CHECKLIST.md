@@ -20,7 +20,7 @@ This checklist controls the incremental delivery of **Serverless Cloud with Even
 ## 2. Simulated Data Generation
 
 - [x] Define ranges, units, locations, sampling intervals, and a versioned raw-event example for environmental-sensor temperature and humidity readings.
-- [ ] Define ranges, units, locations, sampling rates, and versioned raw-event examples for energy-meter voltage, current, and power-consumption readings.
+- [x] Define ranges, units, locations, sampling intervals, deterministic calculation and rounding, validation tolerance, and a versioned raw-event example for energy-meter voltage, current, and power-consumption readings.
 - [ ] Define allowed statuses, fan-speed ranges and units, room-temperature ranges and units, sampling rates, and versioned raw-event examples for HVAC systems.
 - [ ] Define allowed door events and RFID access outcomes, event frequencies, and versioned raw-event examples for access-control systems.
 - [ ] Define room-reservation states, occupancy representation, event frequencies, and versioned raw-event examples for room-booking systems.
@@ -32,6 +32,7 @@ This checklist controls the incremental delivery of **Serverless Cloud with Even
 - [ ] Generate valid events and controlled invalid cases for every supported source.
 - [ ] Add unit tests covering every supported measurement/event type, ranges, units, timestamps, identifiers, allowed values, and reproducibility.
 - [x] Document environmental simulator usage and current limitations.
+- [x] Document energy-meter simulator usage, source selection, calculation rules, and current limitations.
 
 **Completion evidence:** passing unit tests and sample synthetic output for all five supported sources, containing no real campus or personal data.
 

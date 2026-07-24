@@ -8,8 +8,14 @@ import logging
 from collections.abc import Sequence
 import sys
 
-from simulator.config import DEFAULT_START_TIME, SimulatorConfig
+from simulator.config import (
+    DEFAULT_START_TIME,
+    SUPPORTED_SOURCES,
+    SimulatorConfig,
+)
 from simulator.errors import ConfigurationError, SimulatorError
+from simulator.schema import ENERGY_METER_SOURCE, ENVIRONMENTAL_SOURCE
+from simulator.sources.energy import generate_energy_meter_events
 from simulator.sources.environmental import generate_environmental_events
 
 LOGGER_NAME = "smart_campus_simulator"
@@ -20,15 +26,20 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m simulator",
         description=(
-            "Generate deterministic local environmental-sensor events as "
+            "Generate deterministic local smart-campus events as "
             "newline-delimited JSON."
         ),
+    )
+    parser.add_argument(
+        "--source",
+        choices=sorted(SUPPORTED_SOURCES),
+        default=ENVIRONMENTAL_SOURCE,
     )
     parser.add_argument("--count", type=int, default=1)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--start-time", default=DEFAULT_START_TIME)
     parser.add_argument("--interval-seconds", type=float, default=1.0)
-    parser.add_argument("--device-id", default="env-sensor-001")
+    parser.add_argument("--device-id")
     parser.add_argument("--location-id", default="room-a101")
     parser.add_argument(
         "--log-level",
@@ -45,6 +56,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         config = SimulatorConfig.from_values(
+            source=arguments.source,
             count=arguments.count,
             seed=arguments.seed,
             start_time=arguments.start_time,
@@ -59,7 +71,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     logger = _configure_logger(config.log_level)
     try:
         generated_count = 0
-        for event in generate_environmental_events(config):
+        generator = {
+            ENVIRONMENTAL_SOURCE: generate_environmental_events,
+            ENERGY_METER_SOURCE: generate_energy_meter_events,
+        }[config.source]
+        for event in generator(config):
             print(
                 json.dumps(event, sort_keys=True, separators=(",", ":")),
                 file=sys.stdout,
@@ -70,7 +86,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     logger.info(
-        "simulation_complete source=environmental_sensor event_count=%d",
+        "simulation_complete source=%s event_count=%d",
+        config.source,
         generated_count,
     )
     return 0

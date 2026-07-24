@@ -4,6 +4,7 @@ import unittest
 
 from simulator.config import SimulatorConfig
 from simulator.errors import ConfigurationError
+from simulator.schema import ENERGY_METER_SOURCE, ENVIRONMENTAL_SOURCE
 
 
 class SimulatorConfigTests(unittest.TestCase):
@@ -32,6 +33,28 @@ class SimulatorConfigTests(unittest.TestCase):
             with self.subTest(values=values):
                 with self.assertRaises(ConfigurationError):
                     SimulatorConfig.from_values(**values)
+
+    def test_source_specific_implicit_device_defaults(self) -> None:
+        environmental = SimulatorConfig.from_values(
+            source=ENVIRONMENTAL_SOURCE
+        )
+        energy = SimulatorConfig.from_values(source=ENERGY_METER_SOURCE)
+
+        self.assertEqual(environmental.device_id, "env-sensor-001")
+        self.assertEqual(energy.device_id, "energy-meter-001")
+
+    def test_explicit_device_id_is_never_overwritten(self) -> None:
+        for source in (ENVIRONMENTAL_SOURCE, ENERGY_METER_SOURCE):
+            with self.subTest(source=source):
+                config = SimulatorConfig.from_values(
+                    source=source,
+                    device_id="custom-device-007",
+                )
+                self.assertEqual(config.device_id, "custom-device-007")
+
+    def test_unsupported_source_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ConfigurationError, "source"):
+            SimulatorConfig.from_values(source="hvac_system")
 
 
 if __name__ == "__main__":

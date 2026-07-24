@@ -17,6 +17,16 @@ TEMPERATURE_MIN_CELSIUS = 18.0
 TEMPERATURE_MAX_CELSIUS = 30.0
 HUMIDITY_MIN_PERCENT = 30.0
 HUMIDITY_MAX_PERCENT = 80.0
+ENERGY_METER_SOURCE = "energy_meter"
+ENERGY_METER_EVENT_TYPE = "energy_reading"
+VOLTAGE_MIN_VOLTS = 220.0
+VOLTAGE_MAX_VOLTS = 240.0
+CURRENT_MIN_AMPERES = 0.5
+CURRENT_MAX_AMPERES = 20.0
+POWER_MIN_WATTS = 80.0
+POWER_MAX_WATTS = 4_800.0
+MINIMUM_PLAUSIBLE_POWER_FACTOR = 0.70
+POWER_VALIDATION_TOLERANCE_WATTS = 1.50
 
 _IDENTIFIER_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _EVENT_FIELDS = {
@@ -99,30 +109,11 @@ def create_environmental_event(
 
 def validate_environmental_event(event: dict[str, Any]) -> None:
     """Validate the version 1.0 environmental event contract."""
-    if not isinstance(event, dict):
-        raise SchemaValidationError("event must be a JSON object")
-
-    _require_exact_fields(event, _EVENT_FIELDS, "event")
-
-    if event["schema_version"] != SCHEMA_VERSION:
-        raise SchemaValidationError(
-            f"schema_version must be {SCHEMA_VERSION!r}"
-        )
-    if event["source"] != ENVIRONMENTAL_SOURCE:
-        raise SchemaValidationError(
-            f"source must be {ENVIRONMENTAL_SOURCE!r}"
-        )
-    if event["event_type"] != ENVIRONMENTAL_EVENT_TYPE:
-        raise SchemaValidationError(
-            f"event_type must be {ENVIRONMENTAL_EVENT_TYPE!r}"
-        )
-
-    try:
-        UUID(event["event_id"])
-    except (AttributeError, TypeError, ValueError) as exc:
-        raise SchemaValidationError("event_id must be a valid UUID") from exc
-
-    parse_aware_timestamp(event["event_time"])
+    _validate_event_envelope(
+        event,
+        expected_source=ENVIRONMENTAL_SOURCE,
+        expected_event_type=ENVIRONMENTAL_EVENT_TYPE,
+    )
 
     data = event["data"]
     if not isinstance(data, dict):
@@ -143,7 +134,143 @@ def validate_environmental_event(event: dict[str, Any]) -> None:
         maximum=HUMIDITY_MAX_PERCENT,
     )
 
-    metadata = event["metadata"]
+    _validate_metadata(event["metadata"])
+
+
+def create_energy_meter_event(
+    *,
+    event_id: UUID,
+    event_time: datetime,
+    voltage: float,
+    current: float,
+    power_consumption: float,
+    device_id: str,
+    location_id: str,
+) -> dict[str, Any]:
+    """Create and validate one energy-meter reading event."""
+    event: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "event_id": str(event_id),
+        "event_time": format_utc_timestamp(event_time),
+        "source": ENERGY_METER_SOURCE,
+        "event_type": ENERGY_METER_EVENT_TYPE,
+        "data": {
+            "voltage": {
+                "value": voltage,
+                "unit": "volt",
+            },
+            "current": {
+                "value": current,
+                "unit": "ampere",
+            },
+            "power_consumption": {
+                "value": power_consumption,
+                "unit": "watt",
+            },
+        },
+        "metadata": {
+            "device_id": device_id,
+            "location_id": location_id,
+        },
+    }
+    validate_energy_meter_event(event)
+    return event
+
+
+def validate_energy_meter_event(event: dict[str, Any]) -> None:
+    """Validate the version 1.0 energy-meter event contract."""
+    _validate_event_envelope(
+        event,
+        expected_source=ENERGY_METER_SOURCE,
+        expected_event_type=ENERGY_METER_EVENT_TYPE,
+    )
+
+    data = event["data"]
+    if not isinstance(data, dict):
+        raise SchemaValidationError("data must be a JSON object")
+    _require_exact_fields(
+        data,
+        {"voltage", "current", "power_consumption"},
+        "data",
+    )
+    _validate_measurement(
+        data["voltage"],
+        name="voltage",
+        expected_unit="volt",
+        minimum=VOLTAGE_MIN_VOLTS,
+        maximum=VOLTAGE_MAX_VOLTS,
+    )
+    _validate_measurement(
+        data["current"],
+        name="current",
+        expected_unit="ampere",
+        minimum=CURRENT_MIN_AMPERES,
+        maximum=CURRENT_MAX_AMPERES,
+    )
+    _validate_measurement(
+        data["power_consumption"],
+        name="power_consumption",
+        expected_unit="watt",
+        minimum=POWER_MIN_WATTS,
+        maximum=POWER_MAX_WATTS,
+    )
+
+    voltage = data["voltage"]["value"]
+    current = data["current"]["value"]
+    power_consumption = data["power_consumption"]["value"]
+    apparent_power = voltage * current
+    upper_limit = apparent_power + POWER_VALIDATION_TOLERANCE_WATTS
+    lower_limit = (
+        MINIMUM_PLAUSIBLE_POWER_FACTOR * apparent_power
+        - POWER_VALIDATION_TOLERANCE_WATTS
+    )
+    if power_consumption > upper_limit:
+        raise SchemaValidationError(
+            "power_consumption.value exceeds voltage times current "
+            f"plus the {POWER_VALIDATION_TOLERANCE_WATTS:.2f}-watt tolerance"
+        )
+    if power_consumption < lower_limit:
+        raise SchemaValidationError(
+            "power_consumption.value implies a power factor below "
+            f"{MINIMUM_PLAUSIBLE_POWER_FACTOR:.2f}, allowing the "
+            f"{POWER_VALIDATION_TOLERANCE_WATTS:.2f}-watt tolerance"
+        )
+
+    _validate_metadata(event["metadata"])
+
+
+def _validate_event_envelope(
+    event: Any,
+    *,
+    expected_source: str,
+    expected_event_type: str,
+) -> None:
+    if not isinstance(event, dict):
+        raise SchemaValidationError("event must be a JSON object")
+
+    _require_exact_fields(event, _EVENT_FIELDS, "event")
+    if event["schema_version"] != SCHEMA_VERSION:
+        raise SchemaValidationError(
+            f"schema_version must be {SCHEMA_VERSION!r}"
+        )
+    if event["source"] != expected_source:
+        raise SchemaValidationError(
+            f"source must be {expected_source!r}"
+        )
+    if event["event_type"] != expected_event_type:
+        raise SchemaValidationError(
+            f"event_type must be {expected_event_type!r}"
+        )
+
+    try:
+        UUID(event["event_id"])
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise SchemaValidationError("event_id must be a valid UUID") from exc
+
+    parse_aware_timestamp(event["event_time"])
+
+
+def _validate_metadata(metadata: Any) -> None:
     if not isinstance(metadata, dict):
         raise SchemaValidationError("metadata must be a JSON object")
     _require_exact_fields(metadata, {"device_id", "location_id"}, "metadata")

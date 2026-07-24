@@ -6,16 +6,26 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from simulator.errors import ConfigurationError, SchemaValidationError
-from simulator.schema import parse_aware_timestamp
+from simulator.schema import (
+    ENERGY_METER_SOURCE,
+    ENVIRONMENTAL_SOURCE,
+    parse_aware_timestamp,
+)
 
 DEFAULT_START_TIME = "2026-01-01T00:00:00Z"
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+SUPPORTED_SOURCES = {ENVIRONMENTAL_SOURCE, ENERGY_METER_SOURCE}
+DEFAULT_DEVICE_IDS = {
+    ENVIRONMENTAL_SOURCE: "env-sensor-001",
+    ENERGY_METER_SOURCE: "energy-meter-001",
+}
 
 
 @dataclass(frozen=True, slots=True)
 class SimulatorConfig:
-    """Validated configuration for one environmental simulation run."""
+    """Validated configuration for one local simulation run."""
 
+    source: str
     count: int
     seed: int
     start_time: datetime
@@ -28,15 +38,20 @@ class SimulatorConfig:
     def from_values(
         cls,
         *,
+        source: str = ENVIRONMENTAL_SOURCE,
         count: int = 1,
         seed: int = 0,
         start_time: str = DEFAULT_START_TIME,
         interval_seconds: float = 1.0,
-        device_id: str = "env-sensor-001",
+        device_id: str | None = None,
         location_id: str = "room-a101",
         log_level: str = "INFO",
     ) -> SimulatorConfig:
         """Validate raw values and construct an immutable configuration."""
+        if source not in SUPPORTED_SOURCES:
+            raise ConfigurationError(
+                "source must be one of " + ", ".join(sorted(SUPPORTED_SOURCES))
+            )
         if isinstance(count, bool) or not isinstance(count, int) or count < 1:
             raise ConfigurationError("count must be a positive integer")
         if count > 10_000:
@@ -64,12 +79,17 @@ class SimulatorConfig:
                 + ", ".join(sorted(VALID_LOG_LEVELS))
             )
 
+        resolved_device_id = (
+            device_id if device_id is not None else DEFAULT_DEVICE_IDS[source]
+        )
+
         return cls(
+            source=source,
             count=count,
             seed=seed,
             start_time=parsed_start_time,
             interval_seconds=float(interval_seconds),
-            device_id=device_id,
+            device_id=resolved_device_id,
             location_id=location_id,
             log_level=normalized_level,
         )

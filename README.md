@@ -71,7 +71,7 @@ Exact dependency versions will be pinned when implementation begins.
 
 ## Local Simulator Foundation
 
-The first implemented feature is a local-only environmental-sensor simulator. It generates validated temperature and humidity events as newline-delimited JSON (JSON Lines). It has no runtime dependencies outside the Python standard library and performs no network or AWS calls.
+The local simulator currently supports environmental sensors and energy meters. It generates validated events as newline-delimited JSON (JSON Lines), has no runtime dependencies outside the Python standard library, and performs no network or AWS calls.
 
 Run it from the project root with Python 3.12:
 
@@ -95,15 +95,18 @@ The supported arguments are:
 
 | Argument | Default | Purpose |
 | --- | --- | --- |
+| `--source` | `environmental_sensor` | Select `environmental_sensor` or `energy_meter` |
 | `--count` | `1` | Number of events, from 1 to 10,000 |
 | `--seed` | `0` | Seed for deterministic readings and UUIDs |
 | `--start-time` | `2026-01-01T00:00:00Z` | Timezone-aware ISO 8601 timestamp for the first event |
 | `--interval-seconds` | `1.0` | Non-negative interval between event timestamps |
-| `--device-id` | `env-sensor-001` | Fictitious lowercase device identifier |
+| `--device-id` | Source-specific | Fictitious lowercase device identifier |
 | `--location-id` | `room-a101` | Fictitious lowercase location identifier |
 | `--log-level` | `INFO` | Python logging level |
 
 Supplying the same complete configuration produces identical JSON output. Generated UUID version 4 identifiers are standards-compliant but are derived from the isolated seeded random generator rather than `uuid.uuid4()`.
+
+If `--device-id` is omitted after source selection, the environmental source uses `env-sensor-001` and the energy source uses `energy-meter-001`. An explicitly supplied device ID is always preserved.
 
 Timestamps must include timezone information. UTC timestamps ending in `Z` and ISO 8601 timestamps with an explicit offset are accepted; naive timestamps are rejected. Internally, timestamps are timezone-aware and every generated timestamp is serialised in UTC ending in `Z`.
 
@@ -137,13 +140,65 @@ The initial schema version is `1.0`:
 
 Temperature is generated and validated from `18.0` through `30.0` degrees Celsius. Humidity is generated and validated from `30.0` through `80.0` percent. Numeric values must be finite and cannot be booleans. The schema requires exact envelope, data, and metadata fields; valid UUIDs; approved units; and non-empty lowercase synthetic identifiers containing only letters, digits, and hyphens.
 
+### Energy Meter Event Schema
+
+Select the energy source with `--source energy_meter`:
+
+```bash
+python3.12 -m simulator \
+  --source energy_meter \
+  --count 3 \
+  --seed 42 \
+  --start-time 2026-07-24T08:00:00Z \
+  --interval-seconds 5 \
+  --location-id building-a
+```
+
+Energy events use the same version `1.0` envelope:
+
+```json
+{
+  "schema_version": "1.0",
+  "event_id": "bdd640fb-0667-4ad1-9c80-317fa3b1799d",
+  "event_time": "2026-07-24T08:00:00Z",
+  "source": "energy_meter",
+  "event_type": "energy_reading",
+  "data": {
+    "voltage": {
+      "value": 220.5,
+      "unit": "volt"
+    },
+    "current": {
+      "value": 5.86,
+      "unit": "ampere"
+    },
+    "power_consumption": {
+      "value": 1040.22,
+      "unit": "watt"
+    }
+  },
+  "metadata": {
+    "device_id": "energy-meter-001",
+    "location_id": "building-a"
+  }
+}
+```
+
+The generator models a single-phase circuit using voltage from `220.0` through `240.0 volts`, current from `0.5` through `20.0 amperes`, and an internal power factor from `0.75` through `1.00`. Power is calculated from the unrounded voltage, current, and power factor:
+
+```text
+power_consumption = voltage × current × power_factor
+```
+
+Emitted voltage, current, and power consumption are each rounded to two decimal places. Power is validated from `80.0` through `4,800.0 watts`. Cross-field validation requires an implied power factor of at least `0.70` and prevents power from exceeding voltage multiplied by current. Both comparisons allow an explicit `1.50-watt` numerical tolerance so independently rounded measurements from a valid generated event are not rejected.
+
 Run the local unit tests with:
 
 ```bash
 python3.12 -m unittest discover -s tests/unit -p "test_*.py"
 ```
 
-This foundation deliberately implements only `environmental_sensor`. Energy, HVAC, access-control, room-booking, mixed-source generation, invalid-event generation, and AWS delivery remain unimplemented.
+The simulator currently implements only `environmental_sensor` and `energy_meter`. HVAC, access-control, room-booking, mixed-source generation, invalid-event generation, and AWS delivery remain unimplemented.
 
 ## Prerequisites
 
@@ -290,4 +345,4 @@ Empty directories contain `.gitkeep` placeholders until their feature phase begi
 
 ## Current Status
 
-The local environmental-sensor simulator foundation is implemented. No AWS resources have been deployed, no AWS calls are made, and the other four approved simulator sources remain unimplemented. Further work must continue as a separately reviewed feature.
+The local environmental-sensor and energy-meter simulator sources are implemented. No AWS resources have been deployed, no AWS calls are made, and the other three approved simulator sources remain unimplemented. Further work must continue as a separately reviewed feature.

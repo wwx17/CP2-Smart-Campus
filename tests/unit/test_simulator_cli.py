@@ -52,6 +52,50 @@ class SimulatorCliTests(unittest.TestCase):
         self.assertEqual(first[0], 0)
         self.assertEqual(first[1], second[1])
 
+    def test_environmental_source_remains_default(self) -> None:
+        exit_code, stdout, stderr = self.run_cli([])
+        event = json.loads(stdout)
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(event["source"], "environmental_sensor")
+        self.assertEqual(event["metadata"]["device_id"], "env-sensor-001")
+        self.assertIn("source=environmental_sensor", stderr)
+
+    def test_energy_source_uses_implicit_device_default(self) -> None:
+        exit_code, stdout, stderr = self.run_cli(
+            ["--source", "energy_meter"]
+        )
+        event = json.loads(stdout)
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(event["source"], "energy_meter")
+        self.assertEqual(event["metadata"]["device_id"], "energy-meter-001")
+        self.assertIn("source=energy_meter", stderr)
+
+    def test_explicit_device_id_overrides_each_source_default(self) -> None:
+        for source in ("environmental_sensor", "energy_meter"):
+            with self.subTest(source=source):
+                exit_code, stdout, _ = self.run_cli(
+                    [
+                        "--source",
+                        source,
+                        "--device-id",
+                        "custom-device-007",
+                    ]
+                )
+                event = json.loads(stdout)
+                self.assertEqual(exit_code, 0)
+                self.assertEqual(
+                    event["metadata"]["device_id"],
+                    "custom-device-007",
+                )
+
+    def test_invalid_source_exits_with_code_two(self) -> None:
+        with self.assertRaises(SystemExit) as context:
+            self.run_cli(["--source", "hvac_system"])
+
+        self.assertEqual(context.exception.code, 2)
+
     def test_invalid_naive_timestamp_exits_with_code_two(self) -> None:
         with self.assertRaises(SystemExit) as context:
             self.run_cli(
