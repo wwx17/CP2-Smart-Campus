@@ -154,7 +154,9 @@ cloud integration remain incomplete.
 - [x] Add a credential-free-tested local operator CLI with an immutable four-query allowlist, exact ISO dates, strict row limits, bounded polling, and deterministic results.
 - [x] Ensure local query execution uses the deployed workgroup without accepting or sending a client-side results location.
 - [ ] Measure scanned data and query duration.
-- [ ] Configure a least-privilege QuickSight data source and dataset.
+- [x] Define an opt-in, parameter-validated QuickSight Athena data source and Direct Query environmental dataset with resource-level principal permissions and existing project/environment tags.
+- [x] Keep QuickSight disabled by default and document activation, edition, Region, namespace, identity, service-role access, failure, and cost prerequisites.
+- [x] Structurally verify reuse of the existing Athena workgroup and Glue table without adding application IAM or changing the existing 21 resources.
 - [ ] Build dashboards for environmental, occupancy, energy, and alert trends.
 - [ ] Document refresh behaviour, dashboard definitions, and screenshots using synthetic data.
 
@@ -162,10 +164,13 @@ cloud integration remain incomplete.
 database, external table, projected date partition, private encrypted results
 bucket, and enforced workgroup. Local SQL examples are partition-filtered.
 Mocked CLI tests verify safe output discovery, allowlisted SELECT generation,
-terminal states, timeouts, and bounded metadata-ordered results. These are not
-cloud integration tests. No query was executed, no resource was deployed, and
-no crawler, ETL, view, query executor, QuickSight resource, or application
-query IAM permission exists.
+terminal states, timeouts, and bounded metadata-ordered results. Opt-in
+QuickSight structural tests verify exactly one conditional Athena data source
+and one conditional Direct Query environmental dataset. These are not cloud
+integration tests. No query was executed and no resource was deployed.
+Analyses, dashboards, SPICE, refresh schedules, calculated fields, row-level
+security, crawlers, ETL, views, query executors, and application query IAM
+permissions remain absent.
 
 **Completion evidence:** reproducible queries, recorded scan metrics, and a working dashboard backed by synthetic data.
 

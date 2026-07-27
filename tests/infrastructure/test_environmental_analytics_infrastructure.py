@@ -452,9 +452,8 @@ class EnvironmentalAnalyticsInfrastructureTests(unittest.TestCase):
                 self.assertIn("minimise scan cost", statement)
                 self.assertIn("WHERE", statement.upper())
 
-    def test_no_quicksight_or_query_execution_resource_exists(self) -> None:
+    def test_no_query_execution_permission_exists(self) -> None:
         serialized = json.dumps(self.resources)
-        self.assertNotIn("AWS::QuickSight::", serialized)
         for action in (
             "athena:StartQueryExecution",
             "athena:GetQueryExecution",

@@ -43,9 +43,18 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
 
         self.assertEqual(
             set(parameters),
+            {
+                "ProjectName",
+                "EnvironmentName",
+                "EnableQuickSight",
+                "QuickSightNamespace",
+                "QuickSightPrincipalName",
+            },
+        )
+        self.assertEqual(
+            set(self.dev_config),
             {"ProjectName", "EnvironmentName"},
         )
-        self.assertEqual(set(self.dev_config), set(parameters))
         self.assertEqual(self.dev_config["ProjectName"], "smart-campus")
         self.assertEqual(self.dev_config["EnvironmentName"], "dev")
 
@@ -74,6 +83,8 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
                 "EnvironmentalEventsTable",
                 "AthenaQueryResultsBucket",
                 "EnvironmentalAnalyticsWorkGroup",
+                "EnvironmentalQuickSightDataSource",
+                "EnvironmentalQuickSightDataSet",
             },
         )
         self.assertEqual(
@@ -201,10 +212,7 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
         )
 
     def test_no_unapproved_downstream_resources(self) -> None:
-        forbidden_fragments = (
-            "QuickSight::",
-            "IAM::",
-        )
+        forbidden_fragments = ("IAM::",)
         resource_types = {
             resource["Type"] for resource in self.resources.values()
         }

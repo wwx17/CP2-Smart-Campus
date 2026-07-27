@@ -804,11 +804,39 @@ examples are in
 [`analytics/athena/environmental_queries.sql`](analytics/athena/environmental_queries.sql);
 every example includes an `event_date` predicate and scan-cost guidance.
 
-No query Lambda, scheduled query, crawler, ETL job, view, QuickSight resource,
-or query-client IAM permission exists. A future query identity will require a
-separate least-privilege design for the workgroup, catalog, environmental raw
-prefix, and results prefix. No query has been executed and no analytics
-resource has been deployed.
+No query Lambda, scheduled query, crawler, ETL job, view, or query-client IAM
+permission exists. A future query identity will require a separate
+least-privilege design for the workgroup, catalog, environmental raw prefix,
+and results prefix. No query has been executed and no analytics resource has
+been deployed.
+
+## Environmental QuickSight Foundation
+
+The template defines an opt-in QuickSight foundation for environmental
+analytics. It is disabled by default with `EnableQuickSight=false`, so the
+existing stack can still be created where QuickSight is not activated. When
+explicitly enabled, it creates exactly one Athena data source reusing
+`EnvironmentalAnalyticsWorkGroup` and one `DIRECT_QUERY` dataset over the
+existing environmental Glue database and table. Both resources use the
+existing project/environment tags and naming convention.
+
+Before enabling it, an operator must confirm QuickSight activation and
+edition in the approved AWS account and Region, plus the intended namespace
+and identity. `QuickSightNamespace` and `QuickSightPrincipalName` are
+strictly validated parameters. The principal ARN is constructed from them and
+CloudFormation pseudo parameters; account IDs, Regions, user ARNs, email
+addresses, and personal identifiers are not committed.
+
+The QuickSight service role must already be authorised to use Athena and
+access the environmental source and query-results buckets. This milestone
+adds no application IAM policy. Deployment can fail if QuickSight is inactive
+in the Region, the principal is absent, or service-role access is inadequate.
+
+Analyses, dashboards, SPICE and refresh schedules, calculated fields, and
+row-level security are intentionally deferred to future milestones. Direct
+Query has no refresh schedule and can incur Athena and QuickSight charges
+when used. No deployment was performed; local structural tests do not verify
+account activation or cloud integration.
 
 ### Local Athena verification CLI
 

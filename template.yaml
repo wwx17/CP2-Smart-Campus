@@ -1,7 +1,7 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
   "Transform": "AWS::Serverless-2016-10-31",
-  "Description": "HTTP ingestion, EventBridge routing, environmental storage, alerting, and resource-only analytics for the Smart Campus pipeline.",
+  "Description": "HTTP ingestion, EventBridge routing, environmental storage, alerting, analytics, and an opt-in QuickSight foundation for the Smart Campus pipeline.",
   "Parameters": {
     "ProjectName": {
       "Type": "String",
@@ -17,6 +17,83 @@
         "test"
       ],
       "Description": "Isolated non-production environment name."
+    },
+    "EnableQuickSight": {
+      "Type": "String",
+      "Default": "false",
+      "AllowedValues": [
+        "true",
+        "false"
+      ],
+      "Description": "Explicit opt-in for the environmental QuickSight foundation."
+    },
+    "QuickSightNamespace": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^$|^[A-Za-z0-9._-]{1,64}$",
+      "ConstraintDescription": "Must be empty or 1-64 letters, numbers, periods, underscores, or hyphens.",
+      "Description": "QuickSight namespace containing the approved deployment principal."
+    },
+    "QuickSightPrincipalName": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^$|^[A-Za-z0-9._+=,@-]{1,128}$",
+      "ConstraintDescription": "Must be empty or a 1-128 character safe QuickSight user name.",
+      "Description": "Approved QuickSight user name; never embed a personal principal ARN."
+    }
+  },
+  "Rules": {
+    "QuickSightParametersRequiredWhenEnabled": {
+      "RuleCondition": {
+        "Fn::Equals": [
+          {
+            "Ref": "EnableQuickSight"
+          },
+          "true"
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "QuickSightNamespace"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "QuickSightNamespace is required when QuickSight is enabled."
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "QuickSightPrincipalName"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "QuickSightPrincipalName is required when QuickSight is enabled."
+        }
+      ]
+    }
+  },
+  "Conditions": {
+    "CreateQuickSightResources": {
+      "Fn::Equals": [
+        {
+          "Ref": "EnableQuickSight"
+        },
+        "true"
+      ]
     }
   },
   "Resources": {
@@ -773,6 +850,156 @@
             }
           }
         },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": {
+              "Ref": "ProjectName"
+            }
+          },
+          {
+            "Key": "Environment",
+            "Value": {
+              "Ref": "EnvironmentName"
+            }
+          }
+        ]
+      }
+    },
+    "EnvironmentalQuickSightDataSource": {
+      "Type": "AWS::QuickSight::DataSource",
+      "Condition": "CreateQuickSightResources",
+      "Properties": {
+        "AwsAccountId": {
+          "Ref": "AWS::AccountId"
+        },
+        "DataSourceId": {
+          "Fn::Sub": "${ProjectName}-${EnvironmentName}-environmental-athena"
+        },
+        "Name": {
+          "Fn::Sub": "${ProjectName}-${EnvironmentName}-environmental-athena"
+        },
+        "Type": "ATHENA",
+        "DataSourceParameters": {
+          "AthenaParameters": {
+            "WorkGroup": {
+              "Ref": "EnvironmentalAnalyticsWorkGroup"
+            }
+          }
+        },
+        "Permissions": [
+          {
+            "Principal": {
+              "Fn::Sub": "arn:${AWS::Partition}:quicksight:${AWS::Region}:${AWS::AccountId}:user/${QuickSightNamespace}/${QuickSightPrincipalName}"
+            },
+            "Actions": [
+              "quicksight:DescribeDataSource",
+              "quicksight:DescribeDataSourcePermissions",
+              "quicksight:PassDataSource",
+              "quicksight:UpdateDataSource",
+              "quicksight:DeleteDataSource",
+              "quicksight:UpdateDataSourcePermissions"
+            ]
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": {
+              "Ref": "ProjectName"
+            }
+          },
+          {
+            "Key": "Environment",
+            "Value": {
+              "Ref": "EnvironmentName"
+            }
+          }
+        ]
+      }
+    },
+    "EnvironmentalQuickSightDataSet": {
+      "Type": "AWS::QuickSight::DataSet",
+      "Condition": "CreateQuickSightResources",
+      "Properties": {
+        "AwsAccountId": {
+          "Ref": "AWS::AccountId"
+        },
+        "DataSetId": {
+          "Fn::Sub": "${ProjectName}-${EnvironmentName}-environmental-events"
+        },
+        "Name": {
+          "Fn::Sub": "${ProjectName}-${EnvironmentName}-environmental-events"
+        },
+        "ImportMode": "DIRECT_QUERY",
+        "PhysicalTableMap": {
+          "EnvironmentalEvents": {
+            "RelationalTable": {
+              "DataSourceArn": {
+                "Fn::GetAtt": [
+                  "EnvironmentalQuickSightDataSource",
+                  "Arn"
+                ]
+              },
+              "Catalog": "AwsDataCatalog",
+              "Schema": {
+                "Ref": "EnvironmentalAnalyticsDatabase"
+              },
+              "Name": {
+                "Ref": "EnvironmentalEventsTable"
+              },
+              "InputColumns": [
+                {
+                  "Name": "schema_version",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "event_id",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "event_time",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "source",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "event_type",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "data",
+                  "Type": "JSON"
+                },
+                {
+                  "Name": "metadata",
+                  "Type": "JSON"
+                },
+                {
+                  "Name": "event_date",
+                  "Type": "STRING"
+                }
+              ]
+            }
+          }
+        },
+        "Permissions": [
+          {
+            "Principal": {
+              "Fn::Sub": "arn:${AWS::Partition}:quicksight:${AWS::Region}:${AWS::AccountId}:user/${QuickSightNamespace}/${QuickSightPrincipalName}"
+            },
+            "Actions": [
+              "quicksight:DescribeDataSet",
+              "quicksight:DescribeDataSetPermissions",
+              "quicksight:PassDataSet",
+              "quicksight:UpdateDataSet",
+              "quicksight:DeleteDataSet",
+              "quicksight:UpdateDataSetPermissions"
+            ]
+          }
+        ],
         "Tags": [
           {
             "Key": "Project",

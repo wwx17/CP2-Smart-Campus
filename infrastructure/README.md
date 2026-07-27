@@ -256,8 +256,43 @@ each contains an `event_date` predicate plus cost guidance. This milestone
 adds no query client or IAM permission. A future client would need separately
 reviewed Athena execution, Glue read, environmental S3 read, and results
 write/read permissions scoped to these resources. No Lambda executor,
-scheduled query, crawler, job, view, QuickSight resource, or deployment is
-included.
+scheduled query, crawler, job, view, or deployment is included.
+
+## Environmental QuickSight Foundation
+
+QuickSight remains disabled by default. The deployment parameters are:
+
+```text
+EnableQuickSight=false
+QuickSightNamespace=
+QuickSightPrincipalName=
+```
+
+The namespace accepts only 1-64 letters, numbers, periods, underscores, or
+hyphens. The principal name accepts only 1-128 letters, numbers, and the
+explicitly allowlisted safe punctuation. CloudFormation rules require both
+values when `EnableQuickSight=true`.
+
+The opt-in condition creates exactly one
+`AWS::QuickSight::DataSource` and one `AWS::QuickSight::DataSet`. The data
+source reuses the environmental Athena workgroup. The `DIRECT_QUERY` dataset
+references the existing Glue database and table through its physical table
+map. Both use the existing `Project` and `Environment` tags.
+
+Activation is an operator prerequisite. Confirm the approved account and
+Region, QuickSight edition, namespace, principal, and QuickSight service-role
+access to Athena, Glue, the environmental raw prefix, and the enforced Athena
+result location. The principal ARN uses validated parameters and
+`AWS::Partition`, `AWS::Region`, and `AWS::AccountId`; it is not hard-coded.
+An inactive Region, unknown principal, or insufficient service-role access
+causes deployment failure and does not justify broader application IAM.
+QuickSight activation and use may incur charges.
+
+Analyses, dashboards, SPICE, refresh schedules, calculated fields, and
+row-level security are intentionally deferred. No application IAM policy,
+Lambda, route, EventBridge target, crawler, query executor, or deployment is
+added. Structural tests require no credentials and are not cloud integration
+tests.
 
 ### Deployment outputs and local query verification
 

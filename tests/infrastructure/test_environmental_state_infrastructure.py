@@ -266,6 +266,8 @@ class EnvironmentalStateInfrastructureTests(unittest.TestCase):
             "AWS::Glue::Database",
             "AWS::Glue::Table",
             "AWS::Athena::WorkGroup",
+            "AWS::QuickSight::DataSource",
+            "AWS::QuickSight::DataSet",
         }
         self.assertTrue(
             all(
