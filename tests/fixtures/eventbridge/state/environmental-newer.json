@@ -1,0 +1,25 @@
+{
+  "source": "edu.smartcampus.ingestion",
+  "detail-type": "Validated Smart Campus Event",
+  "detail": {
+    "schema_version": "1.0",
+    "event_id": "22222222-2222-4222-8222-222222222222",
+    "event_time": "2026-07-24T08:05:00Z",
+    "source": "environmental_sensor",
+    "event_type": "environmental_reading",
+    "data": {
+      "temperature": {
+        "value": 25.0,
+        "unit": "celsius"
+      },
+      "humidity": {
+        "value": 46.0,
+        "unit": "percent"
+      }
+    },
+    "metadata": {
+      "device_id": "env-sensor-001",
+      "location_id": "room-a101"
+    }
+  }
+}

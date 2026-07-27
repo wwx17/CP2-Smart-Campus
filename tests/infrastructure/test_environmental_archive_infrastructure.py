@@ -148,7 +148,7 @@ class EnvironmentalArchiveInfrastructureTests(unittest.TestCase):
             ],
         )
 
-    def test_only_environmental_rule_is_enabled_with_one_target(self) -> None:
+    def test_archive_target_remains_unchanged_among_two_targets(self) -> None:
         enabled = {
             logical_id
             for logical_id, rule in self.rules.items()
@@ -162,14 +162,21 @@ class EnvironmentalArchiveInfrastructureTests(unittest.TestCase):
 
         self.assertEqual(enabled, {"EnvironmentalRoutingRule"})
         self.assertEqual(set(targeted), {"EnvironmentalRoutingRule"})
-        self.assertEqual(len(targeted["EnvironmentalRoutingRule"]), 1)
+        self.assertEqual(len(targeted["EnvironmentalRoutingRule"]), 2)
         self.assertEqual(
-            targeted["EnvironmentalRoutingRule"][0]["Arn"],
+            targeted["EnvironmentalRoutingRule"][0],
             {
-                "Fn::GetAtt": [
-                    "EnvironmentalArchiveFunction",
-                    "Arn",
-                ]
+                "Id": "EnvironmentalArchiveFunction",
+                "Arn": {
+                    "Fn::GetAtt": [
+                        "EnvironmentalArchiveFunction",
+                        "Arn",
+                    ]
+                },
+                "RetryPolicy": {
+                    "MaximumEventAgeInSeconds": 3600,
+                    "MaximumRetryAttempts": 2,
+                },
             },
         )
 
@@ -184,7 +191,8 @@ class EnvironmentalArchiveInfrastructureTests(unittest.TestCase):
             for resource in self.resources.values()
             if resource["Type"] == "AWS::Lambda::Permission"
         ]
-        self.assertEqual(permissions, [self.permission])
+        self.assertIn(self.permission, permissions)
+        self.assertEqual(len(permissions), 2)
         self.assertEqual(
             self.permission["Properties"],
             {
@@ -233,6 +241,7 @@ class EnvironmentalArchiveInfrastructureTests(unittest.TestCase):
             "AWS::Events::EventBus",
             "AWS::Events::Rule",
             "AWS::S3::Bucket",
+            "AWS::DynamoDB::Table",
             "AWS::Lambda::Permission",
         }
         self.assertTrue(

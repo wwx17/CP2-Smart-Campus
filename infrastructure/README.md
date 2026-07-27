@@ -7,15 +7,15 @@ POST /events -> IngestionHttpApi -> IngestionFunction
              -> existing simulator schema validator
              -> IngestionEventBus
              -> EnvironmentalRoutingRule
-             -> EnvironmentalArchiveFunction
-             -> RawEventsBucket
+                  |-> EnvironmentalArchiveFunction -> RawEventsBucket
+                  `-> EnvironmentalStateFunction -> EnvironmentalStateTable
 ```
 
 The resources are defined locally but have not been built, deployed, created, or invoked in AWS.
 
 ## Defined Resources
 
-`template.yaml` contains exactly eleven directly declared resources:
+`template.yaml` contains exactly fourteen directly declared resources:
 
 - `IngestionEventBus` — one `AWS::Events::EventBus`.
 - `IngestionHttpApi` — `AWS::Serverless::HttpApi` with the `$default` stage.
@@ -24,6 +24,10 @@ The resources are defined locally but have not been built, deployed, created, or
 - `EnvironmentalArchiveFunction` — the environmental S3 consumer.
 - `RawEventsBucket` — the private encrypted raw-event bucket.
 - `EnvironmentalArchiveInvokePermission` — source-scoped EventBridge
+  invocation permission.
+- `EnvironmentalStateFunction` — the environmental latest-state consumer.
+- `EnvironmentalStateTable` — one on-demand current-state table.
+- `EnvironmentalStateInvokePermission` — source-scoped EventBridge
   invocation permission.
 
 The only route is `POST /events` using HTTP API payload format `2.0`. The
@@ -34,9 +38,9 @@ The function has one downstream permission: `events:PutEvents` on the ARN of
 `IngestionEventBus`. The policy has no wildcard action or resource. SAM also
 synthesizes the Lambda invocation permission and basic logging permissions.
 
-There is exactly one EventBridge target and one S3 bucket. There are no
-DynamoDB, SNS, Glue, Athena, QuickSight, VPC, file-system, dead-letter, or
-other downstream resources.
+There are exactly two independent EventBridge targets, one S3 bucket, and one
+DynamoDB table. There are no SNS, Glue, Athena, QuickSight, VPC, file-system,
+dead-letter, or other downstream resources.
 
 ## Publication Contract
 
@@ -80,11 +84,11 @@ requires exactly:
 }
 ```
 
-Only `EnvironmentalRoutingRule` is enabled. It has exactly one target,
-`EnvironmentalArchiveFunction`, with two EventBridge delivery retries within
-one hour. The other four rules remain disabled and omit `Targets`. A future
-feature must add a real target, least-privilege permission, tests, and explicit
-approval before enabling another rule.
+Only `EnvironmentalRoutingRule` is enabled. It has exactly two targets,
+`EnvironmentalArchiveFunction` and `EnvironmentalStateFunction`, each with
+two EventBridge delivery retries within one hour. EventBridge invokes the
+targets independently, so their execution and failure paths are isolated. The
+other four rules remain disabled and omit `Targets`.
 
 Fixtures under `tests/fixtures/eventbridge/` represent EventBridge envelopes
 after `Detail` has become the parsed object-valued `detail`. The local matcher
@@ -125,6 +129,36 @@ Validation failures and storage failures use separate internal exception
 types. They fail the invocation safely and do not log complete payloads.
 Lambda asynchronous retries apply to execution failures. There is no DLQ, so
 exhausted failures can be discarded; failure retention is future work.
+
+## Environmental DynamoDB State
+
+The state Lambda receives the same unchanged EventBridge envelope and reuses
+the environmental validator. It creates one current-state item keyed only by
+synthetic `device_id`. The item separately exposes `event_id`, `event_time`,
+`source`, `event_type`, `schema_version`, and `location_id`, and stores the
+complete unchanged event in deterministic compact `event_json`.
+
+A fixed-width UTC timestamp plus canonical UUID forms `ordering_key`.
+`PutItem` uses:
+
+```text
+attribute_not_exists(#device_id) OR #ordering_key < :incoming_ordering_key
+```
+
+Only a newer total-order value can replace current state. Conditional rejection
+maps to an intentional `STALE` no-op and logs only device and event IDs. Other
+SDK failures raise a storage error. The lazy adapter requires
+`ENVIRONMENTAL_STATE_TABLE` and does not read, scan, delete, or update items.
+
+The generated-name table uses `PAY_PER_REQUEST`, only a string HASH key named
+`device_id`, AWS-owned encryption at rest, and no indexes or stream. PITR and
+deletion protection are disabled for dev/test, and deletion attributes are
+`Delete`. Production recovery and retention may differ.
+
+The state function has only `dynamodb:PutItem` on
+`EnvironmentalStateTable.Arn`. Its invocation permission is scoped to the
+environmental rule. Ingestion remains limited to `events:PutEvents`, and the
+archive function remains limited to `s3:PutObject`.
 
 ## Temporary Packaging Decision
 
@@ -180,6 +214,13 @@ python3.12 -m unittest tests/unit/test_environmental_archive.py
 python3.12 -m unittest tests/unit/test_s3_archive.py
 ```
 
+Run the environmental state and DynamoDB adapter tests:
+
+```bash
+python3.12 -m unittest tests/unit/test_environmental_state.py
+python3.12 -m unittest tests/unit/test_dynamodb_state.py
+```
+
 Run parsed-template structural tests:
 
 ```bash
@@ -188,8 +229,8 @@ python3.12 -m unittest discover \
   -p "test_*.py"
 ```
 
-These tests inject or mock EventBridge and S3 boundaries and require neither
-AWS credentials nor network access.
+These tests inject or mock EventBridge, S3, and DynamoDB boundaries and require
+neither AWS credentials nor network access.
 
 ## SAM Local Workflow
 
@@ -220,9 +261,9 @@ with an injected mock rather than a cloud call in this increment.
   custom bus.
 - Client responses never contain raw validator exception messages.
 - Request bodies and sensitive headers are not logged.
-- Only environmental events have an enabled target and raw S3 archival path.
+- Only environmental events have enabled raw S3 and DynamoDB state targets.
 - The other four rules remain disabled and targetless.
-- No event is written to DynamoDB or used for alerting or analytics.
+- No event is used for alerting or analytics.
 - This feature is not production-ready.
 
 ## Future Deployment Boundary

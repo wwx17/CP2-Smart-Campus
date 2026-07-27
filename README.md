@@ -402,8 +402,9 @@ The simulator implements all five documented sources individually and in determi
 ## AWS Foundation
 
 The AWS SAM template defines HTTP ingestion, one custom EventBridge bus, five
-source-routing patterns, and the environmental S3 archival path. These
-resources are defined locally but have not been created or deployed.
+source-routing patterns, and parallel environmental S3 archival and DynamoDB
+current-state paths. These resources are defined locally but have not been
+created or deployed.
 
 Current foundation status:
 
@@ -412,12 +413,15 @@ Current foundation status:
 - The function receives non-secret `LOG_LEVEL=INFO` and a reference-based
   `EVENT_BUS_NAME`.
 - Its only downstream permission is `events:PutEvents` on the custom bus ARN.
-- The environmental rule is enabled with one archival Lambda target.
+- The environmental rule is enabled with independent archive and state Lambda
+  targets.
 - The other four exact source-routing rules remain disabled and targetless.
 - The archival function has only `s3:PutObject` on the raw bucket's `raw/*`
   object ARN.
 - The generated-name raw bucket blocks public access, uses SSE-S3 encryption,
   and expires development objects after seven days.
+- The generated-name state table uses on-demand billing, AWS-owned encryption,
+  and conditional latest-event writes.
 - No CloudFormation stack has been created.
 - No AWS API has been called.
 - No deployment or local Lambda invocation has occurred.
@@ -445,7 +449,7 @@ python3.12 -m unittest discover \
 ```
 
 These tests parse the template and configuration as mappings, verify the API,
-functions, bus, IAM, routing contracts, private bucket settings, and archival
+functions, bus, IAM, routing contracts, S3 and DynamoDB settings, and storage
 fixtures; reject forbidden downstream resources and policies; and confirm
 that the simulator has no AWS dependency.
 
@@ -478,8 +482,8 @@ POST /events -> API Gateway HTTP API -> ingestion Lambda
 ```
 
 Only successfully validated events are published. Environmental events can
-match the archival target defined below. No DynamoDB, SNS, Glue, Athena, or
-QuickSight processing is configured.
+match the independent archive and current-state targets defined below. No SNS,
+Glue, Athena, or QuickSight processing is configured.
 
 The request body must contain exactly one simulator event object. All five individual event sources are supported; `mixed` is a CLI orchestration mode and is not an event schema.
 
@@ -572,19 +576,19 @@ The route has no authorizer in this increment. If deployed, it would be unauthen
 
 ## Environmental Raw-Event Archival
 
-Only the environmental routing path has a consumer:
+Only the environmental routing path has consumers:
 
 ```text
 IngestionEventBus
   -> EnvironmentalRoutingRule
-  -> EnvironmentalArchiveFunction
-  -> RawEventsBucket
+       |-> EnvironmentalArchiveFunction -> RawEventsBucket
+       `-> EnvironmentalStateFunction   -> EnvironmentalStateTable
 ```
 
 `EnvironmentalRoutingRule` retains the exact source, detail-type, and
-`detail.source=environmental_sensor` pattern. It is enabled with exactly one
-Lambda target. The energy, HVAC, access-control, and room-booking rules remain
-disabled and targetless.
+`detail.source=environmental_sensor` pattern. It is enabled with exactly two
+independent Lambda targets. The energy, HVAC, access-control, and room-booking
+rules remain disabled and targetless.
 
 The archival Lambda defensively checks the EventBridge envelope and reuses the
 existing environmental validator. It writes the unchanged `event.detail`
@@ -631,6 +635,69 @@ Run the credential-free archival tests with:
 ```bash
 python3.12 -m unittest tests/unit/test_environmental_archive.py
 python3.12 -m unittest tests/unit/test_s3_archive.py
+```
+
+## Environmental Current State
+
+`EnvironmentalStateFunction` defensively validates the unchanged EventBridge
+envelope and existing environmental schema, then performs one conditional
+DynamoDB `PutItem`. The S3 and state functions are separate EventBridge
+targets: a failure in one does not call, roll back, or directly affect the
+other.
+
+`EnvironmentalStateTable` stores one item per synthetic `device_id` with no
+sort key. Each item exposes:
+
+```text
+device_id
+ordering_key
+event_id
+event_time
+source
+event_type
+schema_version
+location_id
+event_json
+```
+
+`event_json` is the complete unchanged validated detail serialized with sorted
+keys and compact separators. Parsing it yields the original event object. The
+other attributes provide direct operational access without changing the
+simulator schema.
+
+The ordering key is:
+
+```text
+<UTC timestamp with six fractional digits>#<canonical event UUID>
+```
+
+The adapter writes only when:
+
+```text
+attribute_not_exists(device_id) OR stored ordering_key < incoming ordering_key
+```
+
+An older event, duplicate, or deterministically lower equal-time event causes
+DynamoDB conditional rejection. The adapter maps only that rejection to
+`STALE`; the Lambda logs concise `device_id` and `event_id` context and
+completes as an intentional no-op. It never logs the complete event. Other
+DynamoDB failures fail the invocation for retry.
+
+The table has a CloudFormation-generated name, `PAY_PER_REQUEST` billing,
+AWS-owned encrypted-at-rest storage, no secondary indexes, and no stream.
+PITR and deletion protection are explicitly disabled for synthetic dev/test
+state, with delete-on-stack-removal attributes. Production recovery,
+encryption-key, and retention decisions require separate review.
+
+The function receives `ENVIRONMENTAL_STATE_TABLE` by reference and has only
+`dynamodb:PutItem` on that table ARN. Its EventBridge invocation permission is
+scoped to `EnvironmentalRoutingRule`.
+
+Run its credential-free tests with:
+
+```bash
+python3.12 -m unittest tests/unit/test_environmental_state.py
+python3.12 -m unittest tests/unit/test_dynamodb_state.py
 ```
 
 ## Prerequisites
@@ -759,9 +826,9 @@ Evaluation will use reproducible workload profiles with defined event rates and 
 │   ├── alerting/                     # Alert evaluation and notification
 │   ├── ingestion/                    # API ingestion handler
 │   ├── shared/                       # Shared schemas and utilities
-│   ├── storage/                      # Environmental S3 archive and adapter
+│   ├── storage/                      # Environmental S3 and DynamoDB consumers
 │   └── validation/                   # Validation and normalisation
-├── template.yaml                     # Ingestion, routing, and environmental archive
+├── template.yaml                     # Ingestion, routing, and environmental storage
 └── tests/
     ├── fixtures/eventbridge/         # Parsed EventBridge routing envelopes
     ├── fixtures/sam/                 # HTTP API v2 local invocation events
@@ -789,8 +856,8 @@ All five local simulator sources and deterministic weighted mixed mode are
 implemented. The `POST /events` Lambda validates individual events and has a
 locally unit-tested adapter for publishing accepted events to one custom
 EventBridge bus. The SAM definition includes that bus and a bus-scoped
-`events:PutEvents` permission. The environmental rule is enabled with one
-locally tested archival Lambda target and a private encrypted development
-bucket. The other four rules remain disabled and targetless. No AWS resources
-have been created, deployed, or invoked. DynamoDB, alerting, analytics, and
+`events:PutEvents` permission. The environmental rule is enabled with two
+independent, locally tested targets: raw S3 archival and conditional DynamoDB
+current state. The other four rules remain disabled and targetless. No AWS
+resources have been created, deployed, or invoked. Alerting, analytics, and
 the other source consumers remain future separately reviewed features.

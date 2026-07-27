@@ -63,6 +63,9 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
                 "RawEventsBucket",
                 "EnvironmentalArchiveFunction",
                 "EnvironmentalArchiveInvokePermission",
+                "EnvironmentalStateTable",
+                "EnvironmentalStateFunction",
+                "EnvironmentalStateInvokePermission",
             },
         )
         self.assertEqual(
@@ -191,7 +194,6 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
 
     def test_no_unapproved_downstream_resources(self) -> None:
         forbidden_fragments = (
-            "DynamoDB::",
             "SNS::",
             "Glue::",
             "Athena::",

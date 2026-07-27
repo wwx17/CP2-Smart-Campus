@@ -107,7 +107,7 @@ class EventBridgeRoutingContractTests(unittest.TestCase):
                 )
                 if logical_id == "EnvironmentalRoutingRule":
                     self.assertEqual(properties["State"], "ENABLED")
-                    self.assertEqual(len(properties["Targets"]), 1)
+                    self.assertEqual(len(properties["Targets"]), 2)
                 else:
                     self.assertEqual(properties["State"], "DISABLED")
                     self.assertNotIn("Targets", properties)
@@ -207,7 +207,7 @@ class EventBridgeRoutingContractTests(unittest.TestCase):
                 self.assertIn("detail-type", event)
                 self.assertIsInstance(event.get("detail"), dict)
 
-    def test_only_environmental_rule_adds_one_approved_target(self) -> None:
+    def test_only_environmental_rule_has_two_approved_targets(self) -> None:
         resource_types = {
             resource["Type"] for resource in self.resources.values()
         }
@@ -224,6 +224,19 @@ class EventBridgeRoutingContractTests(unittest.TestCase):
                             "Arn": {
                                 "Fn::GetAtt": [
                                     "EnvironmentalArchiveFunction",
+                                    "Arn",
+                                ]
+                            },
+                            "RetryPolicy": {
+                                "MaximumEventAgeInSeconds": 3600,
+                                "MaximumRetryAttempts": 2,
+                            },
+                        },
+                        {
+                            "Id": "EnvironmentalStateFunction",
+                            "Arn": {
+                                "Fn::GetAtt": [
+                                    "EnvironmentalStateFunction",
                                     "Arn",
                                 ]
                             },

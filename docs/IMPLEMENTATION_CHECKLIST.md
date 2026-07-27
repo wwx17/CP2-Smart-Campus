@@ -82,7 +82,7 @@ incomplete.
 
 - [x] Define the ingestion event source and detail type for validated raw events.
 - [x] Declare five rules with exact source-specific event patterns on the custom bus.
-- [x] Enable only the environmental rule with exactly one archival Lambda target while keeping its event pattern unchanged.
+- [x] Enable only the environmental rule with independent archival and latest-state Lambda targets while keeping its event pattern unchanged.
 - [ ] Add rules for storage and alerting consumers.
 - [ ] Ensure rule patterns are narrow and version-aware.
 - [x] Configure bounded EventBridge delivery retries for the environmental target and document the no-DLQ limitation.
@@ -92,7 +92,7 @@ incomplete.
 - [ ] Document how to add a new consumer safely.
 
 **Current evidence:** parsed-template tests verify one enabled environmental
-rule with one archival Lambda target and four disabled targetless rules. Narrow
+rule with two independent storage targets and four disabled targetless rules. Narrow
 local contract tests still verify exact source matching. These tests do not
 emulate all EventBridge operators or prove AWS runtime delivery. Targets for
 other sources, version-aware consumer routing, a DLQ, metrics, alarms, and
@@ -107,8 +107,15 @@ cloud integration remain incomplete.
 - [x] Implement an environmental archival Lambda and lazy S3 adapter that preserve the validated EventBridge detail.
 - [x] Grant only `s3:PutObject` on the raw bucket's `raw/*` object ARN.
 - [x] Unit-test one write per valid environmental event, unchanged JSON, stable keys, invalid-envelope rejection, and SDK failures without credentials.
+- [x] Define the environmental current-state access pattern using synthetic `device_id` as the sole partition key.
+- [x] Add one generated-name, on-demand, AWS-owned encrypted development table with explicit recovery and deletion settings.
+- [x] Implement an environmental state Lambda and lazy DynamoDB adapter using only conditional `PutItem`.
+- [x] Store deterministic unchanged `event_json` with separately exposed identity, timestamp, source, type, version, and location attributes.
+- [x] Prevent stale replacement using a normalized timestamp-and-event-ID ordering key; treat conditional rejection as an intentional `STALE` no-op.
+- [x] Grant only `dynamodb:PutItem` on the environmental state table ARN.
+- [x] Unit-test newer replacement, stale and duplicate no-ops, invalid-envelope rejection, exact item construction, and SDK failures without credentials.
 - [ ] Define the historical S3 object format and partition strategy.
-- [ ] Define the DynamoDB partition/sort keys and access patterns.
+- [ ] Define DynamoDB key models and access patterns for the remaining supported sources.
 - [ ] Configure encryption, public-access blocking, retention, and lifecycle policies.
 - [ ] Implement idempotent S3 and DynamoDB storage consumers.
 - [ ] Preserve schema version and event lineage.

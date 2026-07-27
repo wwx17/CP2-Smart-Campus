@@ -1,7 +1,7 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
   "Transform": "AWS::Serverless-2016-10-31",
-  "Description": "HTTP ingestion, EventBridge routing, and environmental S3 archival for the Smart Campus pipeline.",
+  "Description": "HTTP ingestion, EventBridge routing, and environmental S3 and DynamoDB storage for the Smart Campus pipeline.",
   "Parameters": {
     "ProjectName": {
       "Type": "String",
@@ -72,6 +72,19 @@
             "Arn": {
               "Fn::GetAtt": [
                 "EnvironmentalArchiveFunction",
+                "Arn"
+              ]
+            },
+            "RetryPolicy": {
+              "MaximumEventAgeInSeconds": 3600,
+              "MaximumRetryAttempts": 2
+            }
+          },
+          {
+            "Id": "EnvironmentalStateFunction",
+            "Arn": {
+              "Fn::GetAtt": [
+                "EnvironmentalStateFunction",
                 "Arn"
               ]
             },
@@ -371,6 +384,111 @@
         "FunctionName": {
           "Fn::GetAtt": [
             "EnvironmentalArchiveFunction",
+            "Arn"
+          ]
+        },
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "EnvironmentalRoutingRule",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "EnvironmentalStateTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "DeletionPolicy": "Delete",
+      "UpdateReplacePolicy": "Delete",
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "device_id",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "device_id",
+            "KeyType": "HASH"
+          }
+        ],
+        "SSESpecification": {
+          "SSEEnabled": false
+        },
+        "PointInTimeRecoverySpecification": {
+          "PointInTimeRecoveryEnabled": false
+        },
+        "DeletionProtectionEnabled": false,
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": {
+              "Ref": "ProjectName"
+            }
+          },
+          {
+            "Key": "Environment",
+            "Value": {
+              "Ref": "EnvironmentName"
+            }
+          }
+        ]
+      }
+    },
+    "EnvironmentalStateFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": ".",
+        "Handler": "src.storage.environmental_state.lambda_handler",
+        "Runtime": "python3.12",
+        "Architectures": [
+          "x86_64"
+        ],
+        "MemorySize": 128,
+        "Timeout": 10,
+        "Environment": {
+          "Variables": {
+            "LOG_LEVEL": "INFO",
+            "ENVIRONMENTAL_STATE_TABLE": {
+              "Ref": "EnvironmentalStateTable"
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "dynamodb:PutItem",
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "EnvironmentalStateTable",
+                    "Arn"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "Tags": {
+          "Project": {
+            "Ref": "ProjectName"
+          },
+          "Environment": {
+            "Ref": "EnvironmentName"
+          }
+        }
+      }
+    },
+    "EnvironmentalStateInvokePermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "EnvironmentalStateFunction",
             "Arn"
           ]
         },
