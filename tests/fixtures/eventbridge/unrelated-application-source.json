@@ -1,0 +1,9 @@
+{
+  "source": "edu.example.unrelated",
+  "detail-type": "Validated Smart Campus Event",
+  "detail": {
+    "schema_version": "1.0",
+    "source": "environmental_sensor",
+    "event_type": "environmental_reading"
+  }
+}

@@ -48,13 +48,18 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
         self.assertEqual(self.dev_config["ProjectName"], "smart-campus")
         self.assertEqual(self.dev_config["EnvironmentName"], "dev")
 
-    def test_template_contains_exactly_api_function_and_bus(self) -> None:
+    def test_template_contains_api_function_bus_and_five_rules(self) -> None:
         self.assertEqual(
             set(self.resources),
             {
                 "IngestionEventBus",
                 "IngestionHttpApi",
                 "IngestionFunction",
+                "EnvironmentalRoutingRule",
+                "EnergyMeterRoutingRule",
+                "HvacRoutingRule",
+                "AccessControlRoutingRule",
+                "RoomBookingRoutingRule",
             },
         )
         self.assertEqual(
@@ -181,9 +186,8 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
             ],
         )
 
-    def test_no_eventbridge_rules_targets_or_downstream_resources(self) -> None:
+    def test_no_downstream_target_resources(self) -> None:
         forbidden_fragments = (
-            "Events::Rule",
             "S3::",
             "DynamoDB::",
             "SNS::",

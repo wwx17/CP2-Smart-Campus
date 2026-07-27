@@ -81,13 +81,21 @@ incomplete.
 ## 5. EventBridge Routing
 
 - [x] Define the ingestion event source and detail type for validated raw events.
+- [x] Declare five disabled, targetless rules with exact source-specific event patterns on the custom bus.
 - [ ] Add rules for storage and alerting consumers.
 - [ ] Ensure rule patterns are narrow and version-aware.
 - [ ] Configure retry and failure-handling behaviour.
 - [ ] Grant only required target invocation permissions.
-- [ ] Test matching and non-matching event examples.
+- [x] Contract-test exact matching, mutual exclusivity, malformed envelopes, and unrelated envelopes using parsed local fixtures.
 - [ ] Add metrics and alarms for failed delivery.
 - [ ] Document how to add a new consumer safely.
+
+**Current evidence:** parsed-template tests verify five disabled and targetless
+rules; narrow local contract tests verify each supported source matches exactly
+one pattern and negative fixtures match none. These tests do not emulate all
+EventBridge operators or prove AWS runtime delivery. Real targets, enabled
+rules, version-aware consumer routing, retries, failure visibility, and cloud
+integration remain incomplete.
 
 **Completion evidence:** integration tests proving expected routes, rejected non-matches, retries, and failure visibility.
 

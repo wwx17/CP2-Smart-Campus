@@ -401,14 +401,18 @@ The simulator implements all five documented sources individually and in determi
 
 ## AWS Foundation
 
-The AWS SAM template now defines the first validation-only ingestion path. It contains exactly one API Gateway HTTP API and one ingestion Lambda function. These resources are defined locally but have not been created or deployed.
+The AWS SAM template defines the HTTP ingestion path, one custom EventBridge
+bus, and five disabled source-routing contracts. These resources are defined
+locally but have not been created or deployed.
 
 Current foundation status:
 
 - `POST /events` is wired to the ingestion Lambda in `template.yaml`.
 - The function runtime is Python 3.12 with 128 MB memory and a five-second timeout.
-- The only function environment variable is non-secret `LOG_LEVEL=INFO`.
-- The function has no downstream data-service policy or network configuration.
+- The function receives non-secret `LOG_LEVEL=INFO` and a reference-based
+  `EVENT_BUS_NAME`.
+- Its only downstream permission is `events:PutEvents` on the custom bus ARN.
+- Five targetless rules define exact routing patterns and remain disabled.
 - No CloudFormation stack has been created.
 - No AWS API has been called.
 - No deployment or local Lambda invocation has occurred.
@@ -435,7 +439,10 @@ python3.12 -m unittest discover \
   -p "test_*.py"
 ```
 
-These tests parse the template and configuration as mappings, verify the exact API and function wiring, reject forbidden downstream resources and policies, check repository hygiene, and confirm that the simulator has no AWS or ingestion dependency.
+These tests parse the template and configuration as mappings, verify the API,
+function, bus, IAM, and disabled routing contracts, reject forbidden
+downstream resources and policies, check local matching fixtures, and confirm
+that the simulator has no AWS or ingestion dependency.
 
 If SAM CLI is installed, the additional local check is:
 
@@ -688,8 +695,9 @@ Evaluation will use reproducible workload profiles with defined event rates and 
 │   └── validation/                   # Validation and normalisation
 ├── template.yaml                     # HTTP ingestion and EventBridge publishing
 └── tests/
+    ├── fixtures/eventbridge/         # Parsed EventBridge routing envelopes
     ├── fixtures/sam/                 # HTTP API v2 local invocation events
-    ├── infrastructure/               # Parsed SAM ingestion tests
+    ├── infrastructure/               # Parsed SAM and routing-contract tests
     ├── integration/
     ├── performance/
     └── unit/
@@ -713,6 +721,8 @@ All five local simulator sources and deterministic weighted mixed mode are
 implemented. The `POST /events` Lambda validates individual events and has a
 locally unit-tested adapter for publishing accepted events to one custom
 EventBridge bus. The SAM definition includes that bus and a bus-scoped
-`events:PutEvents` permission, but no rule or target. No AWS resources have
-been created, deployed, or invoked. All downstream processing remains a future
-separately reviewed feature.
+`events:PutEvents` permission. Five disabled, targetless rules locally define
+mutually exclusive exact-match contracts for the supported sources. They will
+remain disabled until real targets are separately approved. No AWS resources
+have been created, deployed, or invoked. All downstream processing remains a
+future separately reviewed feature.

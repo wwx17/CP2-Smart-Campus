@@ -12,11 +12,12 @@ The resources are defined locally but have not been built, deployed, created, or
 
 ## Defined Resources
 
-`template.yaml` contains exactly three resources:
+`template.yaml` contains exactly eight resources:
 
 - `IngestionEventBus` — one `AWS::Events::EventBus`.
 - `IngestionHttpApi` — `AWS::Serverless::HttpApi` with the `$default` stage.
 - `IngestionFunction` — `AWS::Serverless::Function` using Python 3.12, 128 MB memory, and a five-second timeout.
+- Five disabled `AWS::Events::Rule` source-routing contracts.
 
 The only route is `POST /events` using HTTP API payload format `2.0`. The
 function receives non-secret `LOG_LEVEL=INFO` and `EVENT_BUS_NAME`, whose value
@@ -26,8 +27,8 @@ The function has one downstream permission: `events:PutEvents` on the ARN of
 `IngestionEventBus`. The policy has no wildcard action or resource. SAM also
 synthesizes the Lambda invocation permission and basic logging permissions.
 
-There are no EventBridge rules or targets and no S3, DynamoDB, SNS, Glue,
-Athena, QuickSight, VPC, file-system, dead-letter, or asynchronous invocation
+There are no EventBridge targets and no S3, DynamoDB, SNS, Glue, Athena,
+QuickSight, VPC, file-system, dead-letter, or asynchronous invocation
 resources.
 
 ## Publication Contract
@@ -43,6 +44,46 @@ The client is created lazily and cached for warm invocations. Invalid requests
 never create the client or call EventBridge. Missing configuration, SDK
 failures, malformed responses, partial failures, and rejected entries produce
 a stable HTTP `503` response without exposing AWS details.
+
+## Disabled Routing Contracts
+
+Five `AWS::Events::Rule` resources define one exact event pattern for each
+supported simulator source. Every rule references `IngestionEventBus`, omits
+`Targets` and `RoleArn`, and is explicitly `DISABLED`:
+
+| Rule | Name suffix | `detail.source` |
+| --- | --- | --- |
+| `EnvironmentalRoutingRule` | `route-environmental` | `environmental_sensor` |
+| `EnergyMeterRoutingRule` | `route-energy-meter` | `energy_meter` |
+| `HvacRoutingRule` | `route-hvac` | `hvac_system` |
+| `AccessControlRoutingRule` | `route-access-control` | `access_control_system` |
+| `RoomBookingRoutingRule` | `route-room-booking` | `room_booking_system` |
+
+Names use
+`${ProjectName}-${EnvironmentName}-<source-specific-suffix>`. Each pattern
+requires exactly:
+
+```json
+{
+  "source": ["edu.smartcampus.ingestion"],
+  "detail-type": ["Validated Smart Campus Event"],
+  "detail": {
+    "source": ["<one allowlisted simulator source>"]
+  }
+}
+```
+
+Targetless rules are useful here only as infrastructure contracts. They remain
+disabled so the template does not suggest that matched events are being
+delivered or silently discard them without a consumer. A future feature must
+add a real target, its least-privilege permission, delivery tests, and explicit
+approval before enabling the affected rule.
+
+Fixtures under `tests/fixtures/eventbridge/` represent EventBridge envelopes
+after `Detail` has become the parsed object-valued `detail`. The local matcher
+is a contract test for only the narrow exact-string-list pattern subset shown
+above. It is not a general EventBridge emulator and does not claim
+compatibility with other EventBridge operators or AWS runtime behaviour.
 
 ## Temporary Packaging Decision
 
@@ -131,7 +172,8 @@ with an injected mock rather than a cloud call in this increment.
   custom bus.
 - Client responses never contain raw validator exception messages.
 - Request bodies and sensitive headers are not logged.
-- No EventBridge rule or target consumes published events.
+- Five disabled rules define local source-routing contracts, but no target
+  consumes published events.
 - No event is stored, normalised, routed, or used for alerting or analytics.
 - This feature is not production-ready.
 

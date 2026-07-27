@@ -42,6 +42,136 @@
         ]
       }
     },
+    "EnvironmentalRoutingRule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "${ProjectName}-${EnvironmentName}-route-environmental"
+        },
+        "Description": "Disabled routing contract for validated environmental sensor events.",
+        "EventBusName": {
+          "Ref": "IngestionEventBus"
+        },
+        "State": "DISABLED",
+        "EventPattern": {
+          "source": [
+            "edu.smartcampus.ingestion"
+          ],
+          "detail-type": [
+            "Validated Smart Campus Event"
+          ],
+          "detail": {
+            "source": [
+              "environmental_sensor"
+            ]
+          }
+        }
+      }
+    },
+    "EnergyMeterRoutingRule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "${ProjectName}-${EnvironmentName}-route-energy-meter"
+        },
+        "Description": "Disabled routing contract for validated energy meter events.",
+        "EventBusName": {
+          "Ref": "IngestionEventBus"
+        },
+        "State": "DISABLED",
+        "EventPattern": {
+          "source": [
+            "edu.smartcampus.ingestion"
+          ],
+          "detail-type": [
+            "Validated Smart Campus Event"
+          ],
+          "detail": {
+            "source": [
+              "energy_meter"
+            ]
+          }
+        }
+      }
+    },
+    "HvacRoutingRule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "${ProjectName}-${EnvironmentName}-route-hvac"
+        },
+        "Description": "Disabled routing contract for validated HVAC events.",
+        "EventBusName": {
+          "Ref": "IngestionEventBus"
+        },
+        "State": "DISABLED",
+        "EventPattern": {
+          "source": [
+            "edu.smartcampus.ingestion"
+          ],
+          "detail-type": [
+            "Validated Smart Campus Event"
+          ],
+          "detail": {
+            "source": [
+              "hvac_system"
+            ]
+          }
+        }
+      }
+    },
+    "AccessControlRoutingRule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "${ProjectName}-${EnvironmentName}-route-access-control"
+        },
+        "Description": "Disabled routing contract for validated access control events.",
+        "EventBusName": {
+          "Ref": "IngestionEventBus"
+        },
+        "State": "DISABLED",
+        "EventPattern": {
+          "source": [
+            "edu.smartcampus.ingestion"
+          ],
+          "detail-type": [
+            "Validated Smart Campus Event"
+          ],
+          "detail": {
+            "source": [
+              "access_control_system"
+            ]
+          }
+        }
+      }
+    },
+    "RoomBookingRoutingRule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "${ProjectName}-${EnvironmentName}-route-room-booking"
+        },
+        "Description": "Disabled routing contract for validated room booking events.",
+        "EventBusName": {
+          "Ref": "IngestionEventBus"
+        },
+        "State": "DISABLED",
+        "EventPattern": {
+          "source": [
+            "edu.smartcampus.ingestion"
+          ],
+          "detail-type": [
+            "Validated Smart Campus Event"
+          ],
+          "detail": {
+            "source": [
+              "room_booking_system"
+            ]
+          }
+        }
+      }
+    },
     "IngestionHttpApi": {
       "Type": "AWS::Serverless::HttpApi",
       "Properties": {

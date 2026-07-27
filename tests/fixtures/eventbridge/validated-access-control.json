@@ -1,0 +1,9 @@
+{
+  "source": "edu.smartcampus.ingestion",
+  "detail-type": "Validated Smart Campus Event",
+  "detail": {
+    "schema_version": "1.0",
+    "source": "access_control_system",
+    "event_type": "rfid_access"
+  }
+}
