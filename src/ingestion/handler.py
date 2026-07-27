@@ -1,4 +1,4 @@
-"""AWS Lambda handler for validation-only HTTP event ingestion."""
+"""AWS Lambda handler for validated HTTP event ingestion."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import os
 from collections.abc import Callable
 from typing import Any
 
+from src.ingestion.eventbridge import publish_event
 from simulator.errors import SchemaValidationError
 from simulator.schema import (
     ACCESS_CONTROL_SOURCE,
@@ -25,6 +26,7 @@ from simulator.schema import (
 )
 
 Validator = Callable[[dict[str, Any]], None]
+Publisher = Callable[[dict[str, Any]], None]
 
 VALIDATORS: dict[str, Validator] = {
     ENVIRONMENTAL_SOURCE: validate_environmental_event,
@@ -47,9 +49,16 @@ def lambda_handler(
     event: dict[str, Any],
     context: object,
 ) -> dict[str, Any]:
-    """Validate one simulator event from an API Gateway HTTP API request."""
+    """Process one simulator event from an API Gateway HTTP API request."""
     del context
+    return handle_request(event, publisher=publish_event)
 
+
+def handle_request(
+    event: dict[str, Any],
+    publisher: Publisher = publish_event,
+) -> dict[str, Any]:
+    """Parse, validate, and publish one simulator event."""
     try:
         parsed_body, error_response = _parse_request_body(event)
         if error_response is not None:
@@ -79,8 +88,23 @@ def lambda_handler(
                 "Event does not match the declared source schema.",
             )
 
+        try:
+            publisher(parsed_body)
+        except Exception:
+            LOGGER.exception(
+                "event_publication_failed source=%s event_type=%s event_id=%s",
+                source,
+                parsed_body["event_type"],
+                parsed_body["event_id"],
+            )
+            return _error_response(
+                503,
+                "event_publication_failed",
+                "The validated event could not be published.",
+            )
+
         LOGGER.info(
-            "event_validated source=%s event_type=%s event_id=%s",
+            "event_published source=%s event_type=%s event_id=%s",
             source,
             parsed_body["event_type"],
             parsed_body["event_id"],
@@ -89,10 +113,8 @@ def lambda_handler(
             200,
             {
                 "accepted": True,
-                "message": (
-                    "Event validated; no downstream write is configured."
-                ),
-                "pipeline_stage": "validation",
+                "message": "Event validated and published.",
+                "pipeline_stage": "eventbridge",
                 "schema_version": parsed_body["schema_version"],
                 "event_id": parsed_body["event_id"],
                 "source": source,

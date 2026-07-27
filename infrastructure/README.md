@@ -1,26 +1,48 @@
-# AWS Ingestion Infrastructure
+# AWS Ingestion and Event Publication Infrastructure
 
-The AWS SAM template defines the first validation-only path:
+The AWS SAM template defines this path:
 
 ```text
 POST /events -> IngestionHttpApi -> IngestionFunction
-             -> existing simulator schema validator -> JSON response
+             -> existing simulator schema validator
+             -> IngestionEventBus -> JSON response
 ```
 
 The resources are defined locally but have not been built, deployed, created, or invoked in AWS.
 
 ## Defined Resources
 
-`template.yaml` contains exactly:
+`template.yaml` contains exactly three resources:
 
+- `IngestionEventBus` — one `AWS::Events::EventBus`.
 - `IngestionHttpApi` — `AWS::Serverless::HttpApi` with the `$default` stage.
 - `IngestionFunction` — `AWS::Serverless::Function` using Python 3.12, 128 MB memory, and a five-second timeout.
 
-The only route is `POST /events` using HTTP API payload format `2.0`. The only environment variable is non-secret `LOG_LEVEL=INFO`.
+The only route is `POST /events` using HTTP API payload format `2.0`. The
+function receives non-secret `LOG_LEVEL=INFO` and `EVENT_BUS_NAME`, whose value
+is a reference to `IngestionEventBus`.
 
-The function has no EventBridge, S3, DynamoDB, SNS, Glue, Athena, QuickSight, VPC, file-system, dead-letter, or asynchronous invocation configuration.
+The function has one downstream permission: `events:PutEvents` on the ARN of
+`IngestionEventBus`. The policy has no wildcard action or resource. SAM also
+synthesizes the Lambda invocation permission and basic logging permissions.
 
-SAM synthesizes the Lambda invocation permission and an execution role with the basic logging permission. No application data-service policy, custom role, or wildcard downstream permission is declared.
+There are no EventBridge rules or targets and no S3, DynamoDB, SNS, Glue,
+Athena, QuickSight, VPC, file-system, dead-letter, or asynchronous invocation
+resources.
+
+## Publication Contract
+
+One accepted HTTP request produces one EventBridge `PutEvents` entry:
+
+- `Source`: `edu.smartcampus.ingestion`
+- `DetailType`: `Validated Smart Campus Event`
+- `EventBusName`: required `EVENT_BUS_NAME`
+- `Detail`: the complete validated simulator event without field changes
+
+The client is created lazily and cached for warm invocations. Invalid requests
+never create the client or call EventBridge. Missing configuration, SDK
+failures, malformed responses, partial failures, and rejected entries produce
+a stable HTTP `503` response without exposing AWS details.
 
 ## Temporary Packaging Decision
 
@@ -63,6 +85,12 @@ Run the handler tests directly:
 python3.12 -m unittest tests/unit/test_ingestion_handler.py
 ```
 
+Run the isolated EventBridge adapter tests:
+
+```bash
+python3.12 -m unittest tests/unit/test_eventbridge_publisher.py
+```
+
 Run parsed-template structural tests:
 
 ```bash
@@ -71,7 +99,8 @@ python3.12 -m unittest discover \
   -p "test_*.py"
 ```
 
-These tests require neither AWS credentials nor network access.
+These tests inject or mock the EventBridge boundary and require neither AWS
+credentials nor network access.
 
 ## SAM Local Workflow
 
@@ -82,29 +111,28 @@ sam validate --template-file template.yaml --lint
 sam build --template-file template.yaml
 
 sam local invoke IngestionFunction \
-  --event tests/fixtures/sam/post-events-valid-environmental.json
-
-sam local invoke IngestionFunction \
   --event tests/fixtures/sam/post-events-malformed-json.json
 
 sam local invoke IngestionFunction \
   --event tests/fixtures/sam/post-events-invalid-schema.json
 
-sam local start-api
 ```
 
-The fixtures are HTTP API version 2.0 events. They cover successful validation, malformed JSON, and source-schema rejection.
-
-No credentials should be necessary for local handler invocation because the function makes no AWS SDK calls.
+The fixtures are HTTP API version 2.0 events. Malformed and schema-invalid
+fixtures stop before EventBridge and require no credentials. The valid fixture
+now reaches the AWS SDK boundary, so its successful publication path is tested
+with an injected mock rather than a cloud call in this increment.
 
 ## Security and Current Limitations
 
 - The route has no authorizer and would be unauthenticated if deployed.
 - Throttling, API access logs, CORS, and a custom domain are not configured.
-- The handler accepts one JSON object and performs validation only.
+- The handler accepts one JSON object, validates it, and publishes it to the
+  custom bus.
 - Client responses never contain raw validator exception messages.
 - Request bodies and sensitive headers are not logged.
-- No downstream event is published or stored.
+- No EventBridge rule or target consumes published events.
+- No event is stored, normalised, routed, or used for alerting or analytics.
 - This feature is not production-ready.
 
 ## Future Deployment Boundary

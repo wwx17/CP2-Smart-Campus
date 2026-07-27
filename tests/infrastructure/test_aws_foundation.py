@@ -1,4 +1,4 @@
-"""Structural tests for the validation-only AWS SAM ingestion path."""
+"""Structural tests for HTTP ingestion and EventBridge publication."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
         cls.resources = cls.template["Resources"]
         cls.api = cls.resources["IngestionHttpApi"]
         cls.function = cls.resources["IngestionFunction"]
+        cls.event_bus = cls.resources["IngestionEventBus"]
 
     def test_template_declares_cloudformation_and_sam_versions(self) -> None:
         self.assertEqual(
@@ -47,10 +48,14 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
         self.assertEqual(self.dev_config["ProjectName"], "smart-campus")
         self.assertEqual(self.dev_config["EnvironmentName"], "dev")
 
-    def test_template_contains_exactly_api_and_function_resources(self) -> None:
+    def test_template_contains_exactly_api_function_and_bus(self) -> None:
         self.assertEqual(
             set(self.resources),
-            {"IngestionHttpApi", "IngestionFunction"},
+            {
+                "IngestionEventBus",
+                "IngestionHttpApi",
+                "IngestionFunction",
+            },
         )
         self.assertEqual(
             self.api["Type"],
@@ -59,6 +64,10 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
         self.assertEqual(
             self.function["Type"],
             "AWS::Serverless::Function",
+        )
+        self.assertEqual(
+            self.event_bus["Type"],
+            "AWS::Events::EventBus",
         )
 
     def test_http_api_is_minimal_and_unauthenticated(self) -> None:
@@ -94,7 +103,12 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
         self.assertEqual(properties["Timeout"], 5)
         self.assertEqual(
             properties["Environment"],
-            {"Variables": {"LOG_LEVEL": "INFO"}},
+            {
+                "Variables": {
+                    "LOG_LEVEL": "INFO",
+                    "EVENT_BUS_NAME": {"Ref": "IngestionEventBus"},
+                }
+            },
         )
 
     def test_function_has_exact_post_events_http_route(self) -> None:
@@ -112,13 +126,12 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
             },
         )
 
-    def test_function_has_no_downstream_permissions_or_network_config(
+    def test_function_has_no_network_or_async_invocation_config(
         self,
     ) -> None:
         properties = self.function["Properties"]
 
         for absent_property in (
-            "Policies",
             "Role",
             "VpcConfig",
             "FileSystemConfigs",
@@ -127,10 +140,50 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
         ):
             self.assertNotIn(absent_property, properties)
 
-    def test_no_forbidden_downstream_resource_types_exist(self) -> None:
+    def test_event_bus_name_and_tags_are_project_scoped(self) -> None:
+        properties = self.event_bus["Properties"]
+
+        self.assertEqual(
+            properties["Name"],
+            {"Fn::Sub": "${ProjectName}-${EnvironmentName}-ingestion"},
+        )
+        self.assertEqual(
+            properties["Tags"],
+            [
+                {"Key": "Project", "Value": {"Ref": "ProjectName"}},
+                {
+                    "Key": "Environment",
+                    "Value": {"Ref": "EnvironmentName"},
+                },
+            ],
+        )
+
+    def test_iam_allows_only_put_events_on_custom_bus_arn(self) -> None:
+        policies = self.function["Properties"]["Policies"]
+
+        self.assertEqual(
+            policies,
+            [
+                {
+                    "Statement": [
+                        {
+                            "Effect": "Allow",
+                            "Action": "events:PutEvents",
+                            "Resource": {
+                                "Fn::GetAtt": [
+                                    "IngestionEventBus",
+                                    "Arn",
+                                ]
+                            },
+                        }
+                    ]
+                }
+            ],
+        )
+
+    def test_no_eventbridge_rules_targets_or_downstream_resources(self) -> None:
         forbidden_fragments = (
-            "EventBridge",
-            "Events::",
+            "Events::Rule",
             "S3::",
             "DynamoDB::",
             "SNS::",
@@ -200,7 +253,7 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
                 source = source_file.read_text(encoding="utf-8")
                 self.assertIsNone(prohibited_import.search(source))
 
-    def test_project_has_no_aws_runtime_dependency(self) -> None:
+    def test_project_has_no_packaged_aws_runtime_dependency(self) -> None:
         project_metadata = (
             PROJECT_ROOT / "pyproject.toml"
         ).read_text(encoding="utf-8").lower()

@@ -52,12 +52,17 @@ This checklist controls the incremental delivery of **Serverless Cloud with Even
 - [ ] Configure authentication, throttling, request-size limits, and structured access logs.
 - [x] Parse API Gateway bodies safely and validate one object using the fixed mapping of five existing source validators.
 - [ ] Add trusted correlation metadata without overwriting the producer event ID.
-- [ ] Publish accepted raw events to the EventBridge custom bus.
-- [x] Return stable `400`, `422`, and `500` JSON errors without exposing raw validator messages or request bodies.
+- [x] Publish one unchanged validated event per accepted request to the EventBridge custom bus using a stable source and detail type.
+- [x] Return stable `400`, `422`, `500`, and publication-specific `503` JSON errors without exposing raw validator or AWS SDK messages or request bodies.
 - [x] Add credential-free handler unit tests, infrastructure tests, and SAM-local HTTP API fixtures.
-- [x] Document configuration, validation-only behavior, temporary root `CodeUri`, local SAM usage, and unauthenticated development limitations.
+- [x] Document EventBridge configuration, envelope, failure behavior, lazy SDK boundary, temporary root `CodeUri`, local SAM usage, and unauthenticated development limitations.
 
-**Current evidence:** local tests cover all five schemas, parsing failures, stable validation errors, API proxy responses, fixtures, and least-privilege template structure. Authentication, throttling, access logging, EventBridge publication, cloud integration, and deployment remain incomplete.
+**Current evidence:** local tests cover all five schemas, parsing failures,
+stable validation and publication errors, zero publication for invalid input,
+the exact one-entry EventBridge request, defensive result handling, fixtures,
+and bus-scoped `events:PutEvents` template structure. Authentication,
+throttling, access logging, cloud integration, and deployment remain
+incomplete.
 
 ## 4. Validation and Normalisation
 
@@ -75,7 +80,7 @@ This checklist controls the incremental delivery of **Serverless Cloud with Even
 
 ## 5. EventBridge Routing
 
-- [ ] Define event sources, detail types, and routing attributes.
+- [x] Define the ingestion event source and detail type for validated raw events.
 - [ ] Add rules for storage and alerting consumers.
 - [ ] Ensure rule patterns are narrow and version-aware.
 - [ ] Configure retry and failure-handling behaviour.

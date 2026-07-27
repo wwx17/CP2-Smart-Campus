@@ -21,7 +21,7 @@ from simulator.sources.energy import generate_energy_meter_events
 from simulator.sources.environmental import generate_environmental_events
 from simulator.sources.hvac import generate_hvac_events
 from simulator.sources.room_booking import generate_room_booking_events
-from src.ingestion.handler import VALIDATORS, lambda_handler
+from src.ingestion.handler import VALIDATORS, handle_request, lambda_handler
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_ROOT = PROJECT_ROOT / "tests" / "fixtures" / "sam"
@@ -62,9 +62,10 @@ class IngestionHandlerTests(unittest.TestCase):
                 )
             )
 
-            response = lambda_handler(
+            publisher = Mock()
+            response = handle_request(
                 _api_event(json.dumps(event)),
-                None,
+                publisher=publisher,
             )
             body = _response_body(response)
 
@@ -76,7 +77,7 @@ class IngestionHandlerTests(unittest.TestCase):
                 )
                 self.assertFalse(response["isBase64Encoded"])
                 self.assertTrue(body["accepted"])
-                self.assertEqual(body["pipeline_stage"], "validation")
+                self.assertEqual(body["pipeline_stage"], "eventbridge")
                 self.assertEqual(body["event_id"], event["event_id"])
                 self.assertEqual(body["source"], source)
                 self.assertEqual(body["event_type"], event["event_type"])
@@ -84,8 +85,10 @@ class IngestionHandlerTests(unittest.TestCase):
                     body["schema_version"],
                     event["schema_version"],
                 )
+                publisher.assert_called_once_with(event)
 
     def test_missing_empty_and_non_string_bodies_return_400(self) -> None:
+        publisher = Mock()
         cases = (
             ({}, "missing_body"),
             (_api_event(None), "missing_body"),
@@ -94,13 +97,15 @@ class IngestionHandlerTests(unittest.TestCase):
         )
 
         for event, expected_code in cases:
-            response = lambda_handler(event, None)
+            response = handle_request(event, publisher=publisher)
             body = _response_body(response)
             with self.subTest(event=event):
                 self.assertEqual(response["statusCode"], 400)
                 self.assertEqual(body["error"]["code"], expected_code)
+        publisher.assert_not_called()
 
     def test_malformed_and_non_object_json_return_400(self) -> None:
+        publisher = Mock()
         cases = (
             ('{"source":', "malformed_json"),
             ("[]", "json_object_required"),
@@ -111,11 +116,15 @@ class IngestionHandlerTests(unittest.TestCase):
         )
 
         for raw_body, expected_code in cases:
-            response = lambda_handler(_api_event(raw_body), None)
+            response = handle_request(
+                _api_event(raw_body),
+                publisher=publisher,
+            )
             body = _response_body(response)
             with self.subTest(raw_body=raw_body):
                 self.assertEqual(response["statusCode"], 400)
                 self.assertEqual(body["error"]["code"], expected_code)
+        publisher.assert_not_called()
 
     def test_valid_base64_body_is_accepted(self) -> None:
         simulator_event = next(
@@ -125,14 +134,15 @@ class IngestionHandlerTests(unittest.TestCase):
             json.dumps(simulator_event).encode("utf-8")
         ).decode("ascii")
 
-        response = lambda_handler(
+        response = handle_request(
             _api_event(encoded_body, encoded=True),
-            None,
+            publisher=Mock(),
         )
 
         self.assertEqual(response["statusCode"], 200)
 
     def test_invalid_base64_and_utf8_return_400(self) -> None:
+        publisher = Mock()
         invalid_utf8 = base64.b64encode(b"\xff\xfe").decode("ascii")
         cases = (
             ("not valid base64!", "invalid_base64"),
@@ -140,22 +150,24 @@ class IngestionHandlerTests(unittest.TestCase):
         )
 
         for encoded_body, expected_code in cases:
-            response = lambda_handler(
+            response = handle_request(
                 _api_event(encoded_body, encoded=True),
-                None,
+                publisher=publisher,
             )
             body = _response_body(response)
             with self.subTest(expected_code=expected_code):
                 self.assertEqual(response["statusCode"], 400)
                 self.assertEqual(body["error"]["code"], expected_code)
+        publisher.assert_not_called()
 
     def test_missing_unsupported_and_mixed_sources_return_stable_422(
         self,
     ) -> None:
+        publisher = Mock()
         for source_context in ({}, {"source": "unknown"}, {"source": "mixed"}):
-            response = lambda_handler(
+            response = handle_request(
                 _api_event(json.dumps(source_context)),
-                None,
+                publisher=publisher,
             )
             body = _response_body(response)
             with self.subTest(source_context=source_context):
@@ -165,10 +177,12 @@ class IngestionHandlerTests(unittest.TestCase):
                     body["error"]["message"],
                     "Event source is missing or unsupported.",
                 )
+        publisher.assert_not_called()
 
     def test_schema_errors_return_stable_message_without_raw_detail(
         self,
     ) -> None:
+        publisher = Mock()
         invalid_events = (
             {
                 "source": "environmental_sensor",
@@ -181,9 +195,9 @@ class IngestionHandlerTests(unittest.TestCase):
         )
 
         for invalid_event in invalid_events:
-            response = lambda_handler(
+            response = handle_request(
                 _api_event(json.dumps(invalid_event)),
-                None,
+                publisher=publisher,
             )
             body = _response_body(response)
             with self.subTest(invalid_event=invalid_event):
@@ -202,6 +216,39 @@ class IngestionHandlerTests(unittest.TestCase):
                 )
                 self.assertNotIn("private_marker", response["body"])
                 self.assertNotIn("999", response["body"])
+        publisher.assert_not_called()
+
+    def test_publication_failure_returns_stable_503_without_raw_detail(
+        self,
+    ) -> None:
+        simulator_event = next(
+            generate_environmental_events(SimulatorConfig.from_values(seed=42))
+        )
+        publisher = Mock(
+            side_effect=RuntimeError("internal-aws-sensitive-detail")
+        )
+
+        with self.assertLogs("src.ingestion.handler", level="ERROR"):
+            response = handle_request(
+                _api_event(json.dumps(simulator_event)),
+                publisher=publisher,
+            )
+
+        self.assertEqual(response["statusCode"], 503)
+        self.assertEqual(
+            _response_body(response),
+            {
+                "accepted": False,
+                "error": {
+                    "code": "event_publication_failed",
+                    "message": (
+                        "The validated event could not be published."
+                    ),
+                },
+            },
+        )
+        self.assertNotIn("internal-aws-sensitive-detail", response["body"])
+        publisher.assert_called_once_with(simulator_event)
 
     def test_unexpected_validator_failure_returns_generic_500(self) -> None:
         simulator_event = next(
@@ -256,7 +303,7 @@ class IngestionHandlerTests(unittest.TestCase):
             fixture = json.loads(
                 (FIXTURE_ROOT / fixture_name).read_text(encoding="utf-8")
             )
-            response = lambda_handler(fixture, None)
+            response = handle_request(fixture, publisher=Mock())
             with self.subTest(fixture_name=fixture_name):
                 self.assertEqual(response["statusCode"], expected_status)
                 json.loads(response["body"])
@@ -278,6 +325,20 @@ class IngestionHandlerTests(unittest.TestCase):
                 )
                 self.assertFalse(response["isBase64Encoded"])
                 self.assertIsInstance(json.loads(response["body"]), dict)
+
+    def test_lambda_handler_delegates_to_real_publisher_boundary(self) -> None:
+        simulator_event = next(
+            generate_environmental_events(SimulatorConfig.from_values(seed=42))
+        )
+
+        with patch("src.ingestion.handler.publish_event") as publisher:
+            response = lambda_handler(
+                _api_event(json.dumps(simulator_event)),
+                None,
+            )
+
+        self.assertEqual(response["statusCode"], 200)
+        publisher.assert_called_once_with(simulator_event)
 
 
 if __name__ == "__main__":

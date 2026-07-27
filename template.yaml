@@ -1,7 +1,7 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
   "Transform": "AWS::Serverless-2016-10-31",
-  "Description": "Resource-free AWS SAM foundation for the Smart Campus event-driven pipeline.",
+  "Description": "HTTP ingestion and EventBridge publication for the Smart Campus event-driven pipeline.",
   "Parameters": {
     "ProjectName": {
       "Type": "String",
@@ -20,6 +20,28 @@
     }
   },
   "Resources": {
+    "IngestionEventBus": {
+      "Type": "AWS::Events::EventBus",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "${ProjectName}-${EnvironmentName}-ingestion"
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": {
+              "Ref": "ProjectName"
+            }
+          },
+          {
+            "Key": "Environment",
+            "Value": {
+              "Ref": "EnvironmentName"
+            }
+          }
+        ]
+      }
+    },
     "IngestionHttpApi": {
       "Type": "AWS::Serverless::HttpApi",
       "Properties": {
@@ -47,9 +69,28 @@
         "Timeout": 5,
         "Environment": {
           "Variables": {
-            "LOG_LEVEL": "INFO"
+            "LOG_LEVEL": "INFO",
+            "EVENT_BUS_NAME": {
+              "Ref": "IngestionEventBus"
+            }
           }
         },
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "events:PutEvents",
+                "Resource": {
+                  "Fn::GetAtt": [
+                    "IngestionEventBus",
+                    "Arn"
+                  ]
+                }
+              }
+            ]
+          }
+        ],
         "Tags": {
           "Project": {
             "Ref": "ProjectName"

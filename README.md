@@ -458,14 +458,16 @@ None of the build, deployment, cloud integration, or teardown steps has been per
 
 ## HTTP Event Ingestion
 
-The implemented local contract is:
+The implemented ingestion contract is:
 
 ```text
 POST /events -> API Gateway HTTP API -> ingestion Lambda
-             -> existing source validator -> HTTP response
+             -> existing source validator -> EventBridge custom bus
 ```
 
-This feature performs validation only. It does not publish to EventBridge or write to S3, DynamoDB, SNS, Glue, Athena, or QuickSight.
+Only successfully validated events are published. This feature does not add
+EventBridge rules or targets and does not write to S3, DynamoDB, SNS, Glue,
+Athena, or QuickSight.
 
 The request body must contain exactly one simulator event object. All five individual event sources are supported; `mixed` is a CLI orchestration mode and is not an event schema.
 
@@ -474,8 +476,8 @@ Successful validation returns `200`:
 ```json
 {
   "accepted": true,
-  "message": "Event validated; no downstream write is configured.",
-  "pipeline_stage": "validation",
+  "message": "Event validated and published.",
+  "pipeline_stage": "eventbridge",
   "schema_version": "1.0",
   "event_id": "12345678-1234-4234-8234-123456789abc",
   "source": "environmental_sensor",
@@ -489,19 +491,46 @@ Error behavior is stable:
 | --- | --- |
 | `400` | Missing body, invalid body type, malformed JSON, non-object JSON, invalid Base64, or invalid UTF-8 |
 | `422` | Missing/unsupported source or source-schema validation failure |
-| `500` | Unexpected internal failure with a generic client message |
+| `500` | Unexpected non-publication internal failure with a generic client message |
+| `503` | Missing EventBridge configuration, SDK failure, malformed service response, partial failure, or rejected entry |
 
-Raw validator exception messages are never returned to clients. Detailed validation reasons may be logged internally, but request bodies and sensitive headers are not logged.
+Raw validator and AWS SDK exception messages are never returned to clients.
+Detailed reasons may be logged internally, but request bodies and sensitive
+headers are not logged. Invalid events return before the publisher is called.
 
 The handler uses a fixed mapping from each source name to its existing validator. Simulator schemas are unchanged, and the simulator has no dependency on AWS code.
 
+Each accepted request sends exactly one `PutEvents` entry:
+
+```json
+{
+  "EventBusName": "<EVENT_BUS_NAME>",
+  "Source": "edu.smartcampus.ingestion",
+  "DetailType": "Validated Smart Campus Event",
+  "Detail": "<the complete validated simulator event as JSON>"
+}
+```
+
+The original validated event is serialised with deterministic key ordering but
+is otherwise unchanged: no fields are inserted, removed, renamed, or
+transformed. Publication succeeds only when `FailedEntryCount` is integer zero,
+`Entries` contains exactly one object, the object has a non-empty `EventId`,
+and it contains neither `ErrorCode` nor `ErrorMessage`.
+
 For this feature only, the function uses `CodeUri: .` so SAM packages both `src.ingestion` and the shared `simulator` validators. This is a temporary packaging decision; a later feature may introduce a smaller shared package or layer after its trade-offs are reviewed.
 
-The only configuration is:
+The function configuration is:
 
 ```text
 LOG_LEVEL=INFO
+EVENT_BUS_NAME=<Ref to IngestionEventBus>
 ```
+
+`EVENT_BUS_NAME` is required and has no hard-coded application fallback. The
+EventBridge SDK client is created lazily on the first valid publication and
+cached for warm Lambda invocations. Importing the handler does not create a
+client, inspect credentials, or make a network request. Unit tests inject the
+publication boundary and require no AWS credentials or network access.
 
 Run handler tests without AWS credentials:
 
@@ -509,13 +538,11 @@ Run handler tests without AWS credentials:
 python3.12 -m unittest tests/unit/test_ingestion_handler.py
 ```
 
-With SAM CLI and Docker installed, local fixtures can be used:
+With SAM CLI and Docker installed, the template and request rejection paths can
+be exercised locally:
 
 ```bash
 sam build --template-file template.yaml
-
-sam local invoke IngestionFunction \
-  --event tests/fixtures/sam/post-events-valid-environmental.json
 
 sam local invoke IngestionFunction \
   --event tests/fixtures/sam/post-events-malformed-json.json
@@ -523,8 +550,11 @@ sam local invoke IngestionFunction \
 sam local invoke IngestionFunction \
   --event tests/fixtures/sam/post-events-invalid-schema.json
 
-sam local start-api
 ```
+
+The valid fixture reaches EventBridge and therefore is covered by mocked unit
+tests rather than a credentialed SAM-local or cloud integration test in this
+increment.
 
 The route has no authorizer in this increment. If deployed, it would be unauthenticated and must not be considered production-ready. No deployment has been performed.
 
@@ -656,7 +686,7 @@ Evaluation will use reproducible workload profiles with defined event rates and 
 │   ├── shared/                       # Shared schemas and utilities
 │   ├── storage/                      # S3 and DynamoDB consumers
 │   └── validation/                   # Validation and normalisation
-├── template.yaml                     # Validation-only SAM ingestion path
+├── template.yaml                     # HTTP ingestion and EventBridge publishing
 └── tests/
     ├── fixtures/sam/                 # HTTP API v2 local invocation events
     ├── infrastructure/               # Parsed SAM ingestion tests
@@ -679,4 +709,10 @@ Empty directories contain `.gitkeep` placeholders until their feature phase begi
 
 ## Current Status
 
-All five local simulator sources and deterministic weighted mixed mode are implemented. The validation-only `POST /events` API and ingestion Lambda are defined and locally unit-tested. SAM CLI is not installed in the current development environment, and no AWS resources have been created, deployed, or invoked. EventBridge publication and all downstream processing remain future separately reviewed features.
+All five local simulator sources and deterministic weighted mixed mode are
+implemented. The `POST /events` Lambda validates individual events and has a
+locally unit-tested adapter for publishing accepted events to one custom
+EventBridge bus. The SAM definition includes that bus and a bus-scoped
+`events:PutEvents` permission, but no rule or target. No AWS resources have
+been created, deployed, or invoked. All downstream processing remains a future
+separately reviewed feature.
