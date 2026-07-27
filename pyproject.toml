@@ -9,5 +9,8 @@ description = "Local synthetic event simulator for the Smart Campus capstone pro
 requires-python = ">=3.12"
 dependencies = []
 
+[project.optional-dependencies]
+analytics = ["boto3==1.43.50"]
+
 [tool.setuptools.packages.find]
-include = ["simulator*"]
+include = ["simulator*", "analytics*"]

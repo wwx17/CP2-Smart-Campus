@@ -789,5 +789,25 @@
         ]
       }
     }
+  },
+  "Outputs": {
+    "EnvironmentalAnalyticsDatabaseName": {
+      "Description": "Deployed Glue database for environmental analytics.",
+      "Value": {
+        "Ref": "EnvironmentalAnalyticsDatabase"
+      }
+    },
+    "EnvironmentalEventsTableName": {
+      "Description": "Deployed Glue table for environmental events.",
+      "Value": {
+        "Ref": "EnvironmentalEventsTable"
+      }
+    },
+    "EnvironmentalAnalyticsWorkGroupName": {
+      "Description": "Deployed Athena workgroup for environmental queries.",
+      "Value": {
+        "Ref": "EnvironmentalAnalyticsWorkGroup"
+      }
+    }
   }
 }

@@ -25,6 +25,7 @@ ARCHIVE_FIXTURE_PATH = (
     / "archive"
     / "valid-environmental.json"
 )
+ANALYTICS_TOOL_ROOT = PROJECT_ROOT / "analytics" / "athena"
 
 
 class EnvironmentalAnalyticsInfrastructureTests(unittest.TestCase):
@@ -36,6 +37,37 @@ class EnvironmentalAnalyticsInfrastructureTests(unittest.TestCase):
         cls.table = cls.resources["EnvironmentalEventsTable"]
         cls.results_bucket = cls.resources["AthenaQueryResultsBucket"]
         cls.workgroup = cls.resources["EnvironmentalAnalyticsWorkGroup"]
+
+    def test_exactly_three_approved_discovery_outputs_exist(self) -> None:
+        self.assertEqual(
+            self.template["Outputs"],
+            {
+                "EnvironmentalAnalyticsDatabaseName": {
+                    "Description": (
+                        "Deployed Glue database for "
+                        "environmental analytics."
+                    ),
+                    "Value": {"Ref": "EnvironmentalAnalyticsDatabase"},
+                },
+                "EnvironmentalEventsTableName": {
+                    "Description": (
+                        "Deployed Glue table for environmental events."
+                    ),
+                    "Value": {"Ref": "EnvironmentalEventsTable"},
+                },
+                "EnvironmentalAnalyticsWorkGroupName": {
+                    "Description": (
+                        "Deployed Athena workgroup for "
+                        "environmental queries."
+                    ),
+                    "Value": {
+                        "Ref": "EnvironmentalAnalyticsWorkGroup"
+                    },
+                },
+            },
+        )
+        serialized = json.dumps(self.template["Outputs"])
+        self.assertNotIn("AthenaQueryResultsBucket", serialized)
 
     def test_exactly_one_glue_database_exists(self) -> None:
         databases = [
@@ -434,6 +466,24 @@ class EnvironmentalAnalyticsInfrastructureTests(unittest.TestCase):
         ):
             with self.subTest(action=action):
                 self.assertNotIn(action, serialized)
+
+    def test_local_cli_is_not_an_application_runtime_dependency(self) -> None:
+        handlers = {
+            resource["Properties"]["Handler"]
+            for resource in self.resources.values()
+            if resource["Type"] == "AWS::Serverless::Function"
+        }
+        self.assertFalse(
+            any(handler.startswith("analytics.") for handler in handlers)
+        )
+        for source_path in ANALYTICS_TOOL_ROOT.glob("*.py"):
+            source = source_path.read_text(encoding="utf-8")
+            with self.subTest(source_path=source_path):
+                self.assertNotIn("from src", source)
+                self.assertNotIn("import src", source)
+                self.assertNotIn("from simulator", source)
+                self.assertNotIn("import simulator", source)
+                self.assertNotIn("template.yaml", source)
 
 
 if __name__ == "__main__":

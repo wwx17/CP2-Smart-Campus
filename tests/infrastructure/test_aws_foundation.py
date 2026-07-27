@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import re
+import tomllib
 import unittest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -265,13 +266,15 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
                 source = source_file.read_text(encoding="utf-8")
                 self.assertIsNone(prohibited_import.search(source))
 
-    def test_project_has_no_packaged_aws_runtime_dependency(self) -> None:
-        project_metadata = (
-            PROJECT_ROOT / "pyproject.toml"
-        ).read_text(encoding="utf-8").lower()
+    def test_simulator_has_no_base_aws_runtime_dependency(self) -> None:
+        with (PROJECT_ROOT / "pyproject.toml").open("rb") as file:
+            project_metadata = tomllib.load(file)
 
-        self.assertNotIn("boto3", project_metadata)
-        self.assertNotIn("botocore", project_metadata)
+        self.assertEqual(project_metadata["project"]["dependencies"], [])
+        self.assertEqual(
+            project_metadata["project"]["optional-dependencies"],
+            {"analytics": ["boto3==1.43.50"]},
+        )
 
 
 if __name__ == "__main__":

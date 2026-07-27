@@ -150,6 +150,9 @@ cloud integration remain incomplete.
 - [x] Configure a private encrypted results bucket and enforced, encrypted, 100 MiB-limited Athena workgroup.
 - [x] Add structurally tested, read-only environmental SQL examples with `event_date` filters and scan-cost guidance.
 - [x] Document the `2026-01-01` projection start as a development assumption that must change before earlier archives are introduced.
+- [x] Expose only the Glue database, Glue table, and Athena workgroup names through CloudFormation outputs for safe local discovery.
+- [x] Add a credential-free-tested local operator CLI with an immutable four-query allowlist, exact ISO dates, strict row limits, bounded polling, and deterministic results.
+- [x] Ensure local query execution uses the deployed workgroup without accepting or sending a client-side results location.
 - [ ] Measure scanned data and query duration.
 - [ ] Configure a least-privilege QuickSight data source and dataset.
 - [ ] Build dashboards for environmental, occupancy, energy, and alert trends.
@@ -158,8 +161,11 @@ cloud integration remain incomplete.
 **Current evidence:** parsed-template tests verify exactly one environmental
 database, external table, projected date partition, private encrypted results
 bucket, and enforced workgroup. Local SQL examples are partition-filtered.
-No query was executed, no resource was deployed, and no crawler, ETL, view,
-query executor, QuickSight resource, or query IAM permission exists.
+Mocked CLI tests verify safe output discovery, allowlisted SELECT generation,
+terminal states, timeouts, and bounded metadata-ordered results. These are not
+cloud integration tests. No query was executed, no resource was deployed, and
+no crawler, ETL, view, query executor, QuickSight resource, or application
+query IAM permission exists.
 
 **Completion evidence:** reproducible queries, recorded scan metrics, and a working dashboard backed by synthetic data.
 

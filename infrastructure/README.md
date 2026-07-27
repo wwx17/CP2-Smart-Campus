@@ -259,6 +259,55 @@ write/read permissions scoped to these resources. No Lambda executor,
 scheduled query, crawler, job, view, QuickSight resource, or deployment is
 included.
 
+### Deployment outputs and local query verification
+
+The template exposes exactly three operational discovery outputs:
+
+```text
+EnvironmentalAnalyticsDatabaseName
+EnvironmentalEventsTableName
+EnvironmentalAnalyticsWorkGroupName
+```
+
+It does not expose `AthenaQueryResultsBucket`. The local CLI never supplies a
+result configuration, so the workgroup's enforced encrypted location remains
+authoritative and arbitrary output redirection is impossible through the
+tool.
+
+After a separately approved deployment, install the optional pinned analytics
+dependency and explicitly confirm the profile and Region:
+
+```bash
+python3.12 -m pip install -e '.[analytics]'
+
+python3.12 -m analytics.athena.query_environmental \
+  --stack-name <approved-stack-name> \
+  --profile <confirmed-profile> \
+  --region <confirmed-region> \
+  daily-average \
+  --event-date 2026-07-24 \
+  --limit 100
+```
+
+The four approved commands are held in an immutable mapping and produce only
+partition-filtered, bounded `SELECT` statements. There is no free-form SQL,
+identifier, workgroup, endpoint, or output-location argument. Dates are exact
+ISO calendar dates within the development projection range; limits are
+integers from 1 to 100.
+
+The adapter describes only the named stack, starts the query in the discovered
+database/workgroup, polls once per second for at most 60 seconds, and retrieves
+one bounded result page. Timeout causes a best-effort cancellation. Metadata
+defines deterministic column order; stdout contains one compact JSON result
+and stderr contains concise failures.
+
+The CLI imports no application or simulator module, and no SAM handler imports
+the CLI. CloudFormation/Athena/Glue/S3 operator permissions remain external
+and require separate least-privilege review. In particular, this milestone
+adds no application IAM actions. These local mocked and structural tests are
+not cloud integration tests. Running a deployed query may incur Athena and S3
+charges, and no deployment or query is authorized here.
+
 ## Temporary Packaging Decision
 
 `IngestionFunction` uses:
@@ -330,6 +379,15 @@ python3.12 -m unittest tests/unit/test_sns_alert.py
 The environmental analytics structural suite is included in the parsed
 template command below. It also verifies every example SQL statement
 encourages an `event_date` filter.
+
+Run the credential-free operator tooling tests:
+
+```bash
+python3.12 -m unittest \
+  tests/unit/test_athena_queries.py \
+  tests/unit/test_athena_adapter.py \
+  tests/unit/test_environmental_query_cli.py
+```
 
 Run parsed-template structural tests:
 

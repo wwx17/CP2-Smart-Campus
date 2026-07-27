@@ -810,6 +810,63 @@ separate least-privilege design for the workgroup, catalog, environmental raw
 prefix, and results prefix. No query has been executed and no analytics
 resource has been deployed.
 
+### Local Athena verification CLI
+
+The optional local operator CLI verifies environmental analytics only after a
+separately approved stack deployment. Install its pinned SDK dependency with:
+
+```bash
+python3.12 -m pip install -e '.[analytics]'
+```
+
+Before use, confirm the intended AWS profile, account context, Region, stack,
+and query date. Deployment and Athena queries can incur AWS charges.
+
+```bash
+python3.12 -m analytics.athena.query_environmental \
+  --stack-name <approved-stack-name> \
+  --profile <confirmed-profile> \
+  --region <confirmed-region> \
+  count-by-date \
+  --event-date 2026-07-24 \
+  --limit 100
+```
+
+Approved commands are limited to:
+
+- `count-by-date`
+- `daily-average`
+- `location-summary`
+- `threshold-breaches`
+
+Every command requires an exact `YYYY-MM-DD` `--event-date` on or after the
+development projection start and accepts a row limit from 1 through 100. The
+query definitions live in an immutable internal mapping. The CLI accepts no
+arbitrary SQL, database/table/workgroup override, endpoint override, or S3
+output location.
+
+CloudFormation exposes exactly the deployed database, table, and workgroup
+names. The CLI describes only the named stack, validates those outputs, and
+starts Athena with the discovered database and workgroup. It deliberately
+omits `ResultConfiguration`, so the existing workgroup-enforced encrypted
+output location remains authoritative. The results-bucket name is not exposed
+as a stack output because the operator does not need it.
+
+Polling occurs once per second for up to 60 seconds. A timeout triggers a
+best-effort cancellation. Successful retrieval uses one bounded result page;
+columns retain Athena metadata order and output is deterministic compact JSON.
+Failures use stable exit codes and print concise diagnostics to stderr.
+
+The CLI is local operator tooling under `analytics/`. It imports no Lambda,
+application handler, simulator, or template module, and no deployed function
+depends on it. Its required CloudFormation, Athena, Glue, and S3 operator
+permissions must be supplied through a separately reviewed external identity;
+this repository adds no application IAM permission.
+
+The unit and structural tests use mocks and are not cloud integration tests.
+They require no credentials, network, Docker, stack, or AWS resources. No
+deployment or query was performed while implementing this tooling.
+
 ## Prerequisites
 
 - An AWS account intended for development or education
