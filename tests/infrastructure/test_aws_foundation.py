@@ -69,6 +69,10 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
                 "EnvironmentalAlertsTopic",
                 "EnvironmentalAlertFunction",
                 "EnvironmentalAlertInvokePermission",
+                "EnvironmentalAnalyticsDatabase",
+                "EnvironmentalEventsTable",
+                "AthenaQueryResultsBucket",
+                "EnvironmentalAnalyticsWorkGroup",
             },
         )
         self.assertEqual(
@@ -197,8 +201,6 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
 
     def test_no_unapproved_downstream_resources(self) -> None:
         forbidden_fragments = (
-            "Glue::",
-            "Athena::",
             "QuickSight::",
             "IAM::",
         )

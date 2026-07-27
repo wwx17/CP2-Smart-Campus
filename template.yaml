@@ -1,7 +1,7 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
   "Transform": "AWS::Serverless-2016-10-31",
-  "Description": "HTTP ingestion, EventBridge routing, environmental storage, and SNS alerting for the Smart Campus pipeline.",
+  "Description": "HTTP ingestion, EventBridge routing, environmental storage, alerting, and resource-only analytics for the Smart Campus pipeline.",
   "Parameters": {
     "ProjectName": {
       "Type": "String",
@@ -599,6 +599,194 @@
             "Arn"
           ]
         }
+      }
+    },
+    "EnvironmentalAnalyticsDatabase": {
+      "Type": "AWS::Glue::Database",
+      "Properties": {
+        "CatalogId": {
+          "Ref": "AWS::AccountId"
+        },
+        "DatabaseInput": {
+          "Name": {
+            "Fn::Sub": "smart_campus_${EnvironmentName}_analytics"
+          },
+          "Description": "Environmental raw-event analytics metadata."
+        }
+      }
+    },
+    "EnvironmentalEventsTable": {
+      "Type": "AWS::Glue::Table",
+      "Properties": {
+        "CatalogId": {
+          "Ref": "AWS::AccountId"
+        },
+        "DatabaseName": {
+          "Ref": "EnvironmentalAnalyticsDatabase"
+        },
+        "TableInput": {
+          "Name": "environmental_events",
+          "Description": "Projected external table over archived environmental events.",
+          "TableType": "EXTERNAL_TABLE",
+          "Parameters": {
+            "EXTERNAL": "TRUE",
+            "classification": "json",
+            "projection.enabled": "true",
+            "projection.event_date.type": "date",
+            "projection.event_date.format": "yyyy-MM-dd",
+            "projection.event_date.range": "2026-01-01,NOW",
+            "projection.event_date.interval": "1",
+            "projection.event_date.interval.unit": "DAYS",
+            "storage.location.template": {
+              "Fn::Sub": "s3://${RawEventsBucket}/raw/source=environmental_sensor/event_date=${!event_date}/"
+            }
+          },
+          "PartitionKeys": [
+            {
+              "Name": "event_date",
+              "Type": "string",
+              "Comment": "UTC archive date projected from the S3 prefix."
+            }
+          ],
+          "StorageDescriptor": {
+            "Columns": [
+              {
+                "Name": "schema_version",
+                "Type": "string"
+              },
+              {
+                "Name": "event_id",
+                "Type": "string"
+              },
+              {
+                "Name": "event_time",
+                "Type": "string"
+              },
+              {
+                "Name": "source",
+                "Type": "string"
+              },
+              {
+                "Name": "event_type",
+                "Type": "string"
+              },
+              {
+                "Name": "data",
+                "Type": "struct<temperature:struct<value:double,unit:string>,humidity:struct<value:double,unit:string>>"
+              },
+              {
+                "Name": "metadata",
+                "Type": "struct<device_id:string,location_id:string>"
+              }
+            ],
+            "Location": {
+              "Fn::Sub": "s3://${RawEventsBucket}/raw/source=environmental_sensor/"
+            },
+            "InputFormat": "org.apache.hadoop.mapred.TextInputFormat",
+            "OutputFormat": "org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat",
+            "Compressed": false,
+            "StoredAsSubDirectories": false,
+            "SerdeInfo": {
+              "Name": "environmental-json",
+              "SerializationLibrary": "org.apache.hive.hcatalog.data.JsonSerDe",
+              "Parameters": {
+                "serialization.format": "1"
+              }
+            }
+          }
+        }
+      }
+    },
+    "AthenaQueryResultsBucket": {
+      "Type": "AWS::S3::Bucket",
+      "DeletionPolicy": "Delete",
+      "UpdateReplacePolicy": "Delete",
+      "Properties": {
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Id": "ExpireDevelopmentAthenaResults",
+              "Prefix": "results/",
+              "Status": "Enabled",
+              "ExpirationInDays": 7
+            }
+          ]
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": {
+              "Ref": "ProjectName"
+            }
+          },
+          {
+            "Key": "Environment",
+            "Value": {
+              "Ref": "EnvironmentName"
+            }
+          }
+        ]
+      }
+    },
+    "EnvironmentalAnalyticsWorkGroup": {
+      "Type": "AWS::Athena::WorkGroup",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "${ProjectName}-${EnvironmentName}-environmental-analytics"
+        },
+        "Description": "Cost-controlled queries over environmental raw events.",
+        "State": "ENABLED",
+        "RecursiveDeleteOption": true,
+        "WorkGroupConfiguration": {
+          "EnforceWorkGroupConfiguration": true,
+          "PublishCloudWatchMetricsEnabled": true,
+          "RequesterPaysEnabled": false,
+          "BytesScannedCutoffPerQuery": 104857600,
+          "ResultConfiguration": {
+            "OutputLocation": {
+              "Fn::Sub": "s3://${AthenaQueryResultsBucket}/results/"
+            },
+            "EncryptionConfiguration": {
+              "EncryptionOption": "SSE_S3"
+            }
+          }
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": {
+              "Ref": "ProjectName"
+            }
+          },
+          {
+            "Key": "Environment",
+            "Value": {
+              "Ref": "EnvironmentName"
+            }
+          }
+        ]
       }
     }
   }

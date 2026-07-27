@@ -16,7 +16,7 @@ The resources are defined locally but have not been built, deployed, created, or
 
 ## Defined Resources
 
-`template.yaml` contains exactly seventeen directly declared resources:
+`template.yaml` contains exactly twenty-one directly declared resources:
 
 - `IngestionEventBus` — one `AWS::Events::EventBus`.
 - `IngestionHttpApi` — `AWS::Serverless::HttpApi` with the `$default` stage.
@@ -35,6 +35,10 @@ The resources are defined locally but have not been built, deployed, created, or
   subscriptions.
 - `EnvironmentalAlertInvokePermission` — source-scoped EventBridge invocation
   permission.
+- `EnvironmentalAnalyticsDatabase` — one environmental Glue database.
+- `EnvironmentalEventsTable` — one projected external JSON table.
+- `AthenaQueryResultsBucket` — private encrypted Athena output storage.
+- `EnvironmentalAnalyticsWorkGroup` — enforced, cost-limited query settings.
 
 The only route is `POST /events` using HTTP API payload format `2.0`. The
 function receives non-secret `LOG_LEVEL=INFO` and `EVENT_BUS_NAME`, whose value
@@ -44,10 +48,11 @@ The function has one downstream permission: `events:PutEvents` on the ARN of
 `IngestionEventBus`. The policy has no wildcard action or resource. SAM also
 synthesizes the Lambda invocation permission and basic logging permissions.
 
-There are exactly three independent EventBridge targets, one S3 bucket, one
-DynamoDB table, and one SNS topic. There are no SNS subscriptions, Glue,
-Athena, QuickSight, VPC, file-system, dead-letter, or other downstream
-resources.
+There are exactly three independent EventBridge targets, two S3 buckets, one
+DynamoDB table, one SNS topic, one Glue database, one Glue table, and one
+Athena workgroup. There are no SNS subscriptions, Glue crawlers or jobs,
+Athena query executors or scheduled queries, QuickSight, VPC, file-system,
+dead-letter, or other downstream resources.
 
 ## Publication Contract
 
@@ -202,6 +207,58 @@ externally, with recipient confirmation, and later removed. No destination
 belongs in the template or tracked environment files. There is no DLQ,
 cooldown, or cross-delivery deduplication in this increment.
 
+## Environmental Glue and Athena Foundation
+
+The resource-only analytics foundation describes the existing archive without
+changing its body or key:
+
+```text
+raw/source=environmental_sensor/event_date=YYYY-MM-DD/event_id=<UUID>.json
+```
+
+`EnvironmentalAnalyticsDatabase` uses the current account Data Catalog and
+the Hive-compatible name `smart_campus_${EnvironmentName}_analytics`.
+`EnvironmentalEventsTable` is an `EXTERNAL_TABLE` located only at:
+
+```text
+s3://${RawEventsBucket}/raw/source=environmental_sensor/
+```
+
+Its columns are the unchanged archive fields. Temperature and humidity are
+nested `double` values with string units, and metadata contains only synthetic
+device and location identifiers. `event_time` remains the canonical ISO 8601
+string. The table uses `org.apache.hive.hcatalog.data.JsonSerDe` with text
+input and Hive ignore-key text output formats.
+
+The sole partition key is string `event_date`. Athena date partition
+projection uses format `yyyy-MM-dd`, daily intervals, range
+`2026-01-01,NOW`, and a location template ending in
+`event_date=${event_date}/`. No crawler, `AWS::Glue::Partition`, or repair
+query is needed. The `2026-01-01` start date is explicitly a development
+assumption and must be updated before earlier archived data is introduced.
+Every query should filter `event_date` to minimise scans and cost.
+
+`AthenaQueryResultsBucket` has no fixed name or bucket policy. It uses SSE-S3,
+bucket-owner-enforced ownership, all four public-access blocks, and a
+seven-day lifecycle on `results/`. Development deletion and replacement
+policies are `Delete`; the bucket must be empty for stack deletion.
+
+`EnvironmentalAnalyticsWorkGroup` is enabled and enforces:
+
+- Output only at `s3://${AthenaQueryResultsBucket}/results/`.
+- `SSE_S3` result encryption.
+- CloudWatch query metrics.
+- A 100 MiB per-query scan cutoff.
+- No requester-pays access.
+
+The examples in `analytics/athena/environmental_queries.sql` are read-only and
+each contains an `event_date` predicate plus cost guidance. This milestone
+adds no query client or IAM permission. A future client would need separately
+reviewed Athena execution, Glue read, environmental S3 read, and results
+write/read permissions scoped to these resources. No Lambda executor,
+scheduled query, crawler, job, view, QuickSight resource, or deployment is
+included.
+
 ## Temporary Packaging Decision
 
 `IngestionFunction` uses:
@@ -270,6 +327,10 @@ python3.12 -m unittest tests/unit/test_environmental_alert.py
 python3.12 -m unittest tests/unit/test_sns_alert.py
 ```
 
+The environmental analytics structural suite is included in the parsed
+template command below. It also verifies every example SQL statement
+encourages an `event_date` filter.
+
 Run parsed-template structural tests:
 
 ```bash
@@ -313,7 +374,9 @@ with an injected mock rather than a cloud call in this increment.
 - Only environmental events have enabled raw S3, DynamoDB state, and SNS
   alert targets.
 - The other four rules remain disabled and targetless.
-- Only environmental events are evaluated for alerts; no analytics exists.
+- Only environmental events are evaluated for alerts, and only the
+  environmental archive is cataloged for analytics; no query executor or
+  dashboard exists.
 - This feature is not production-ready.
 
 ## Future Deployment Boundary

@@ -26,13 +26,17 @@ class EnvironmentalArchiveInfrastructureTests(unittest.TestCase):
             if resource["Type"] == "AWS::Events::Rule"
         }
 
-    def test_exactly_one_private_generated_name_bucket_exists(self) -> None:
-        buckets = [
-            resource
-            for resource in self.resources.values()
+    def test_raw_bucket_remains_private_and_generated_name(self) -> None:
+        buckets = {
+            logical_id: resource
+            for logical_id, resource in self.resources.items()
             if resource["Type"] == "AWS::S3::Bucket"
-        ]
-        self.assertEqual(buckets, [self.bucket])
+        }
+        self.assertEqual(
+            set(buckets),
+            {"RawEventsBucket", "AthenaQueryResultsBucket"},
+        )
+        self.assertIs(buckets["RawEventsBucket"], self.bucket)
         self.assertNotIn("BucketName", self.bucket["Properties"])
         self.assertNotIn("AWS::S3::BucketPolicy", {
             resource["Type"] for resource in self.resources.values()
@@ -244,6 +248,9 @@ class EnvironmentalArchiveInfrastructureTests(unittest.TestCase):
             "AWS::DynamoDB::Table",
             "AWS::SNS::Topic",
             "AWS::Lambda::Permission",
+            "AWS::Glue::Database",
+            "AWS::Glue::Table",
+            "AWS::Athena::WorkGroup",
         }
         self.assertTrue(
             all(

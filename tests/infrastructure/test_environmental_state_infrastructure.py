@@ -263,6 +263,9 @@ class EnvironmentalStateInfrastructureTests(unittest.TestCase):
             "AWS::DynamoDB::Table",
             "AWS::SNS::Topic",
             "AWS::Lambda::Permission",
+            "AWS::Glue::Database",
+            "AWS::Glue::Table",
+            "AWS::Athena::WorkGroup",
         }
         self.assertTrue(
             all(

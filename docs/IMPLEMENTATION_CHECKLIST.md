@@ -145,14 +145,21 @@ cloud integration remain incomplete.
 
 ## 8. Athena and QuickSight Analytics
 
-- [ ] Select an efficient analytical format and document the decision.
-- [ ] Define Glue Data Catalog databases and tables for the S3 layout.
-- [ ] Configure a restricted Athena query-results location and workgroup.
-- [ ] Create and test reusable Athena queries for capstone questions.
+- [x] Document direct JSON querying as the initial environmental analytics format while preserving the raw archive.
+- [x] Define one environmental Glue database and external table with exact nested columns and date partition projection.
+- [x] Configure a private encrypted results bucket and enforced, encrypted, 100 MiB-limited Athena workgroup.
+- [x] Add structurally tested, read-only environmental SQL examples with `event_date` filters and scan-cost guidance.
+- [x] Document the `2026-01-01` projection start as a development assumption that must change before earlier archives are introduced.
 - [ ] Measure scanned data and query duration.
 - [ ] Configure a least-privilege QuickSight data source and dataset.
 - [ ] Build dashboards for environmental, occupancy, energy, and alert trends.
 - [ ] Document refresh behaviour, dashboard definitions, and screenshots using synthetic data.
+
+**Current evidence:** parsed-template tests verify exactly one environmental
+database, external table, projected date partition, private encrypted results
+bucket, and enforced workgroup. Local SQL examples are partition-filtered.
+No query was executed, no resource was deployed, and no crawler, ETL, view,
+query executor, QuickSight resource, or query IAM permission exists.
 
 **Completion evidence:** reproducible queries, recorded scan metrics, and a working dashboard backed by synthetic data.
 

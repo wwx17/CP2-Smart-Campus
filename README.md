@@ -403,8 +403,8 @@ The simulator implements all five documented sources individually and in determi
 
 The AWS SAM template defines HTTP ingestion, one custom EventBridge bus, five
 source-routing patterns, and independent environmental S3 archival, DynamoDB
-current-state, and SNS alert paths. These resources are defined locally but
-have not been created or deployed.
+current-state, SNS alert, and resource-only Glue/Athena analytics paths. These
+resources are defined locally but have not been created or deployed.
 
 Current foundation status:
 
@@ -422,6 +422,10 @@ Current foundation status:
   and expires development objects after seven days.
 - The generated-name state table uses on-demand billing, AWS-owned encryption,
   and conditional latest-event writes.
+- One Glue database and projected external table describe only the
+  environmental raw archive.
+- One enforced Athena workgroup writes encrypted results only to a generated,
+  private results bucket with seven-day development retention.
 - No CloudFormation stack has been created.
 - No AWS API has been called.
 - No deployment or local Lambda invocation has occurred.
@@ -449,9 +453,9 @@ python3.12 -m unittest discover \
 ```
 
 These tests parse the template and configuration as mappings, verify the API,
-functions, bus, IAM, routing contracts, S3, DynamoDB, and SNS settings, and
-local fixtures; reject forbidden downstream resources and policies; and
-confirm that the simulator has no AWS dependency.
+functions, bus, IAM, routing contracts, S3, DynamoDB, SNS, Glue, and Athena
+settings, and local fixtures; reject forbidden downstream resources and
+policies; and confirm that the simulator has no AWS dependency.
 
 If SAM CLI is installed, the additional local check is:
 
@@ -751,6 +755,61 @@ python3.12 -m unittest tests/unit/test_environmental_alert.py
 python3.12 -m unittest tests/unit/test_sns_alert.py
 ```
 
+## Environmental Glue and Athena Foundation
+
+The resource-only analytics path catalogs the unchanged environmental archive:
+
+```text
+RawEventsBucket
+  -> raw/source=environmental_sensor/event_date=YYYY-MM-DD/
+       -> EnvironmentalEventsTable
+            -> EnvironmentalAnalyticsDatabase
+                 -> EnvironmentalAnalyticsWorkGroup
+                      -> AthenaQueryResultsBucket/results/
+```
+
+`EnvironmentalEventsTable` is an external JSON table with columns for
+`schema_version`, `event_id`, `event_time`, `source`, `event_type`, nested
+temperature and humidity `data`, and nested synthetic device/location
+`metadata`. `event_date` is a string partition column. The table uses the Hive
+JSON SerDe because each archived object remains one compact single-line JSON
+document. The S3 archive body and key format are unchanged.
+
+Partition projection removes the need for a crawler or registered Glue
+partitions:
+
+```text
+projection.enabled=true
+projection.event_date.type=date
+projection.event_date.format=yyyy-MM-dd
+projection.event_date.range=2026-01-01,NOW
+storage.location.template=.../event_date=${event_date}/
+```
+
+The `2026-01-01` projection start is a development assumption for this
+capstone. It must be moved earlier before introducing archived data with an
+earlier `event_date`; otherwise that data remains in S3 but is outside the
+projected query range. Queries should always constrain `event_date` to reduce
+empty partition checks, scanned bytes, and Athena cost.
+
+`AthenaQueryResultsBucket` has a CloudFormation-generated name, SSE-S3
+encryption, bucket-owner-enforced ownership, all public access blocked, and a
+seven-day `results/` expiration for dev/test. Its deletion and replacement
+policies are `Delete`; an approved teardown must empty remaining results.
+
+`EnvironmentalAnalyticsWorkGroup` enforces its own configuration, stores
+SSE-S3-encrypted output only under that bucket's `results/` prefix, publishes
+query metrics, and limits each query to 100 MiB scanned. Local, read-only SQL
+examples are in
+[`analytics/athena/environmental_queries.sql`](analytics/athena/environmental_queries.sql);
+every example includes an `event_date` predicate and scan-cost guidance.
+
+No query Lambda, scheduled query, crawler, ETL job, view, QuickSight resource,
+or query-client IAM permission exists. A future query identity will require a
+separate least-privilege design for the workgroup, catalog, environmental raw
+prefix, and results prefix. No query has been executed and no analytics
+resource has been deployed.
+
 ## Prerequisites
 
 - An AWS account intended for development or education
@@ -879,7 +938,7 @@ Evaluation will use reproducible workload profiles with defined event rates and 
 │   ├── shared/                       # Shared schemas and utilities
 │   ├── storage/                      # Environmental S3 and DynamoDB consumers
 │   └── validation/                   # Validation and normalisation
-├── template.yaml                     # Ingestion, routing, and environmental storage
+├── template.yaml                     # Pipeline and environmental analytics resources
 └── tests/
     ├── fixtures/eventbridge/         # Parsed EventBridge routing envelopes
     ├── fixtures/sam/                 # HTTP API v2 local invocation events
