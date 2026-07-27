@@ -19,5 +19,59 @@
       "Description": "Isolated non-production environment name."
     }
   },
-  "Resources": {}
+  "Resources": {
+    "IngestionHttpApi": {
+      "Type": "AWS::Serverless::HttpApi",
+      "Properties": {
+        "StageName": "$default",
+        "Tags": {
+          "Project": {
+            "Ref": "ProjectName"
+          },
+          "Environment": {
+            "Ref": "EnvironmentName"
+          }
+        }
+      }
+    },
+    "IngestionFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": ".",
+        "Handler": "src.ingestion.handler.lambda_handler",
+        "Runtime": "python3.12",
+        "Architectures": [
+          "x86_64"
+        ],
+        "MemorySize": 128,
+        "Timeout": 5,
+        "Environment": {
+          "Variables": {
+            "LOG_LEVEL": "INFO"
+          }
+        },
+        "Tags": {
+          "Project": {
+            "Ref": "ProjectName"
+          },
+          "Environment": {
+            "Ref": "EnvironmentName"
+          }
+        },
+        "Events": {
+          "PostEvents": {
+            "Type": "HttpApi",
+            "Properties": {
+              "ApiId": {
+                "Ref": "IngestionHttpApi"
+              },
+              "Path": "/events",
+              "Method": "POST",
+              "PayloadFormatVersion": "2.0"
+            }
+          }
+        }
+      }
+    }
+  }
 }

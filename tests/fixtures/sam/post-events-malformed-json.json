@@ -1,0 +1,17 @@
+{
+  "version": "2.0",
+  "routeKey": "POST /events",
+  "rawPath": "/events",
+  "headers": {
+    "content-type": "application/json"
+  },
+  "requestContext": {
+    "http": {
+      "method": "POST",
+      "path": "/events"
+    },
+    "requestId": "local-malformed-request"
+  },
+  "body": "{\"source\":\"environmental_sensor\"",
+  "isBase64Encoded": false
+}

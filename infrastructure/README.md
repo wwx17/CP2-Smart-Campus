@@ -1,33 +1,69 @@
-# AWS Infrastructure Foundation
+# AWS Ingestion Infrastructure
 
-This directory documents the AWS SAM and CloudFormation boundary for the Smart Campus project. The current foundation is intentionally resource-free: `template.yaml` contains an empty `Resources` mapping, no stack has been deployed, and no AWS API is called by this repository.
-
-## Layout
+The AWS SAM template defines the first validation-only path:
 
 ```text
-template.yaml
-    Root SAM/CloudFormation entry point.
-
-infrastructure/
-├── README.md
-└── environments/
-    └── dev.example.json
-        Non-secret development parameter example.
+POST /events -> IngestionHttpApi -> IngestionFunction
+             -> existing simulator schema validator -> JSON response
 ```
 
-Future features may add `policies/` for reviewed least-privilege policy fragments and `events/` for local SAM event fixtures, but those directories must not be created until a feature needs them.
+The resources are defined locally but have not been built, deployed, created, or invoked in AWS.
+
+## Defined Resources
+
+`template.yaml` contains exactly:
+
+- `IngestionHttpApi` — `AWS::Serverless::HttpApi` with the `$default` stage.
+- `IngestionFunction` — `AWS::Serverless::Function` using Python 3.12, 128 MB memory, and a five-second timeout.
+
+The only route is `POST /events` using HTTP API payload format `2.0`. The only environment variable is non-secret `LOG_LEVEL=INFO`.
+
+The function has no EventBridge, S3, DynamoDB, SNS, Glue, Athena, QuickSight, VPC, file-system, dead-letter, or asynchronous invocation configuration.
+
+SAM synthesizes the Lambda invocation permission and an execution role with the basic logging permission. No application data-service policy, custom role, or wildcard downstream permission is declared.
+
+## Temporary Packaging Decision
+
+`IngestionFunction` uses:
+
+```text
+CodeUri: .
+```
+
+This is intentional for this feature because `src.ingestion.handler` imports the existing validators from `simulator.schema`. It avoids copying schemas or introducing a Lambda layer prematurely.
+
+The root package includes more files than a production artifact should. A later, separately reviewed packaging feature may extract a smaller shared validation package or layer. The simulator must remain independent from Lambda and AWS code.
 
 ## Configuration Boundary
 
-The tracked environment example contains only `ProjectName` and `EnvironmentName`. It must never contain credentials, account IDs, profile names, passwords, private keys, authenticated URLs, notification destinations, or AWS-generated physical resource names.
+The tracked environment example contains only:
 
-Authentication and Region selection belong outside the repository. Use an AWS CLI profile, IAM role, or another approved short-lived credential mechanism. Relevant local settings may include `AWS_PROFILE`, `AWS_REGION`, and `AWS_DEFAULT_REGION`; do not commit their values.
+```json
+{
+  "ProjectName": "smart-campus",
+  "EnvironmentName": "dev"
+}
+```
 
-Local SAM deployment settings may eventually be generated in `samconfig.toml`. Both `samconfig.toml` and `.aws-sam/` are ignored by Git.
+It must never contain credentials, account IDs, profile names, passwords, private keys, authenticated URLs, notification destinations, or generated resource names.
 
-## Local Validation
+Authentication and Region selection remain outside the repository through an approved AWS CLI profile, IAM role, or short-lived credentials. `samconfig.toml` and `.aws-sam/` are ignored by Git.
 
-Run the dependency-free structural tests:
+## Local Tests
+
+Run the simulator regressions:
+
+```bash
+python3.12 -m unittest discover -s tests/unit -p "test_*.py"
+```
+
+Run the handler tests directly:
+
+```bash
+python3.12 -m unittest tests/unit/test_ingestion_handler.py
+```
+
+Run parsed-template structural tests:
 
 ```bash
 python3.12 -m unittest discover \
@@ -35,43 +71,60 @@ python3.12 -m unittest discover \
   -p "test_*.py"
 ```
 
-The template is written using JSON syntax, which is valid YAML and accepted as a CloudFormation template representation. This lets the tests parse the document with Python's standard library and validate mappings rather than whitespace or a particular spelling of an empty mapping.
+These tests require neither AWS credentials nor network access.
 
-If AWS SAM CLI is installed, also run:
+## SAM Local Workflow
+
+When AWS SAM CLI and Docker are installed:
 
 ```bash
 sam validate --template-file template.yaml --lint
+sam build --template-file template.yaml
+
+sam local invoke IngestionFunction \
+  --event tests/fixtures/sam/post-events-valid-environmental.json
+
+sam local invoke IngestionFunction \
+  --event tests/fixtures/sam/post-events-malformed-json.json
+
+sam local invoke IngestionFunction \
+  --event tests/fixtures/sam/post-events-invalid-schema.json
+
+sam local start-api
 ```
 
-Some SAM or CloudFormation validation paths may reject a template containing zero resources. If that occurs, record the result. Do not add a placeholder Lambda function, IAM role, API, or other resource merely to satisfy tooling.
+The fixtures are HTTP API version 2.0 events. They cover successful validation, malformed JSON, and source-schema rejection.
 
-The simulator regression suite remains independent:
+No credentials should be necessary for local handler invocation because the function makes no AWS SDK calls.
 
-```bash
-python3.12 -m unittest discover -s tests/unit -p "test_*.py"
-```
+## Security and Current Limitations
 
-## Future Build and Deployment Workflow
+- The route has no authorizer and would be unauthenticated if deployed.
+- Throttling, API access logs, CORS, and a custom domain are not configured.
+- The handler accepts one JSON object and performs validation only.
+- Client responses never contain raw validator exception messages.
+- Request bodies and sensitive headers are not logged.
+- No downstream event is published or stored.
+- This feature is not production-ready.
 
-The following workflow is documentation for a future, separately approved resource feature. It has not been executed for this foundation:
+## Future Deployment Boundary
 
-1. Confirm the intended non-production AWS account and Region outside the repository.
-2. Authenticate with short-lived credentials.
-3. Run simulator and infrastructure tests.
-4. Run `sam validate --template-file template.yaml --lint`.
-5. Run `sam build --template-file template.yaml`.
-6. Review the generated template and CloudFormation change set.
-7. Run `sam deploy --guided` only after explicit approval.
-8. Run isolated integration tests.
-9. Remove the temporary stack with `sam delete`.
-10. Verify that the stack and temporary artifacts are gone.
+No deployment is authorized by this feature. A future deployment requires:
 
-No build, deployment, stack creation, integration test, or deletion is applicable while `Resources` remains empty.
+1. A separately approved deployment objective.
+2. A selected non-production account and Region outside the repository.
+3. AWS authentication using short-lived credentials.
+4. Passing simulator, handler, infrastructure, and SAM validation.
+5. Review of the transformed template and CloudFormation change set.
+6. Explicit approval before `sam deploy`.
+7. Cloud integration tests and documented cleanup.
+
+If a temporary stack is eventually approved, remove it with `sam delete` and verify that the stack and generated resources are gone.
 
 ## Troubleshooting
 
-- **SAM CLI is missing:** install it using the official AWS instructions before a resource-bearing feature requires validation. Structural tests do not require it.
-- **Zero-resource validation fails:** retain the empty template and report the validator result. Placeholder resources are prohibited.
-- **Credential errors:** verify the selected profile or role outside the repository. Never place credentials in parameter files.
-- **Region errors:** select the intended development Region outside the repository; do not hard-code it in source files.
-- **Unexpected generated files:** confirm `.aws-sam/` and `samconfig.toml` remain ignored before committing.
+- **SAM CLI is missing:** install it using the official AWS instructions. Unit and structural tests remain available.
+- **Docker is missing:** direct handler tests still work; SAM local execution requires a supported container runtime.
+- **Import failure during SAM local invocation:** ensure the build uses root `CodeUri` so both `src` and `simulator` are packaged.
+- **Credential or Region errors:** verify external CLI configuration; never store credentials in this repository.
+- **Unexpected generated files:** confirm `.aws-sam/` and `samconfig.toml` remain ignored.

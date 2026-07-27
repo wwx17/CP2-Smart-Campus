@@ -1,0 +1,17 @@
+{
+  "version": "2.0",
+  "routeKey": "POST /events",
+  "rawPath": "/events",
+  "headers": {
+    "content-type": "application/json"
+  },
+  "requestContext": {
+    "http": {
+      "method": "POST",
+      "path": "/events"
+    },
+    "requestId": "local-valid-request"
+  },
+  "body": "{\"schema_version\":\"1.0\",\"event_id\":\"12345678-1234-4234-8234-123456789abc\",\"event_time\":\"2026-07-24T08:00:00Z\",\"source\":\"environmental_sensor\",\"event_type\":\"environmental_reading\",\"data\":{\"temperature\":{\"value\":24.5,\"unit\":\"celsius\"},\"humidity\":{\"value\":58.2,\"unit\":\"percent\"}},\"metadata\":{\"device_id\":\"env-sensor-001\",\"location_id\":\"room-a101\"}}",
+  "isBase64Encoded": false
+}

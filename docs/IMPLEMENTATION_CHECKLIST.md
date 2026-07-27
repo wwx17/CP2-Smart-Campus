@@ -10,13 +10,13 @@ This checklist controls the incremental delivery of **Serverless Cloud with Even
 - [ ] Confirm access to the approved AWS services with least-privilege permissions.
 - [ ] Configure an AWS Budget and cost notifications.
 - [ ] Select and document the Python and AWS SAM CLI versions.
-- [x] Create the initial resource-free SAM/CloudFormation template with an explicitly empty `Resources` mapping.
-- [x] Add safe `ProjectName` and `EnvironmentName` parameters; add resource tags only when resources exist.
-- [x] Validate the parsed template structure locally without AWS access and confirm that no resource declaration exists.
+- [x] Create the initial SAM/CloudFormation template and define the validation-only HTTP ingestion resources.
+- [x] Add safe `ProjectName` and `EnvironmentName` parameters and apply them as resource tags.
+- [x] Validate the parsed template structure locally without AWS access and confirm only the approved API and function resources exist.
 - [x] Document setup boundaries, local verification, future deployment, teardown, and troubleshooting steps.
 - [ ] Validate a resource-bearing template with AWS SAM CLI after the first resource is separately approved.
 
-**Foundation evidence:** 8 passing dependency-free infrastructure tests, 98 passing simulator regression tests, an empty parsed `Resources` mapping, ignored SAM artifacts, and documented future workflow. AWS identity, Region, service access, Budget, SAM CLI validation, deployment, and cost controls remain unverified.
+**Foundation evidence:** dependency-free infrastructure tests, simulator regression tests, exact parsed API/function wiring, ignored SAM artifacts, and documented future workflow. AWS identity, Region, service access, Budget, SAM CLI validation, deployment, and cost controls remain unverified.
 
 ## 2. Simulated Data Generation
 
@@ -47,17 +47,17 @@ This checklist controls the incremental delivery of **Serverless Cloud with Even
 
 ## 3. Ingestion
 
-- [ ] Define ingestion request and response contracts.
-- [ ] Add API Gateway and ingestion Lambda infrastructure.
+- [x] Define the validation-only ingestion request, success response, stable error response, and HTTP status contracts.
+- [x] Add one API Gateway HTTP API `POST /events` route and one ingestion Lambda to the SAM template.
 - [ ] Configure authentication, throttling, request-size limits, and structured access logs.
-- [ ] Validate basic request shape before accepting an event.
+- [x] Parse API Gateway bodies safely and validate one object using the fixed mapping of five existing source validators.
 - [ ] Add trusted correlation metadata without overwriting the producer event ID.
 - [ ] Publish accepted raw events to the EventBridge custom bus.
-- [ ] Return safe errors without leaking internal information.
-- [ ] Add unit, integration, and smoke tests.
-- [ ] Document configuration, deployment, and API usage.
+- [x] Return stable `400`, `422`, and `500` JSON errors without exposing raw validator messages or request bodies.
+- [x] Add credential-free handler unit tests, infrastructure tests, and SAM-local HTTP API fixtures.
+- [x] Document configuration, validation-only behavior, temporary root `CodeUri`, local SAM usage, and unauthenticated development limitations.
 
-**Completion evidence:** tested accepted/rejected requests, observable EventBridge publication, and least-privilege IAM review.
+**Current evidence:** local tests cover all five schemas, parsing failures, stable validation errors, API proxy responses, fixtures, and least-privilege template structure. Authentication, throttling, access logging, EventBridge publication, cloud integration, and deployment remain incomplete.
 
 ## 4. Validation and Normalisation
 

@@ -1,4 +1,4 @@
-"""Structural tests for the resource-free AWS SAM foundation."""
+"""Structural tests for the validation-only AWS SAM ingestion path."""
 
 from __future__ import annotations
 
@@ -12,15 +12,19 @@ TEMPLATE_PATH = PROJECT_ROOT / "template.yaml"
 DEV_CONFIG_PATH = (
     PROJECT_ROOT / "infrastructure" / "environments" / "dev.example.json"
 )
+FIXTURE_ROOT = PROJECT_ROOT / "tests" / "fixtures" / "sam"
 
 
-class AwsFoundationTests(unittest.TestCase):
+class AwsIngestionInfrastructureTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.template = json.loads(TEMPLATE_PATH.read_text(encoding="utf-8"))
         cls.dev_config = json.loads(
             DEV_CONFIG_PATH.read_text(encoding="utf-8")
         )
+        cls.resources = cls.template["Resources"]
+        cls.api = cls.resources["IngestionHttpApi"]
+        cls.function = cls.resources["IngestionFunction"]
 
     def test_template_declares_cloudformation_and_sam_versions(self) -> None:
         self.assertEqual(
@@ -43,19 +47,120 @@ class AwsFoundationTests(unittest.TestCase):
         self.assertEqual(self.dev_config["ProjectName"], "smart-campus")
         self.assertEqual(self.dev_config["EnvironmentName"], "dev")
 
-    def test_resources_is_a_parsed_empty_mapping(self) -> None:
-        resources = self.template.get("Resources")
-
-        self.assertIsInstance(resources, dict)
-        self.assertEqual(resources, {})
-
-    def test_template_contains_no_resource_declarations(self) -> None:
-        serialized = json.dumps(self.template)
-
-        self.assertNotRegex(
-            serialized,
-            r'"Type"\s*:\s*"AWS::(?:Serverless::)?',
+    def test_template_contains_exactly_api_and_function_resources(self) -> None:
+        self.assertEqual(
+            set(self.resources),
+            {"IngestionHttpApi", "IngestionFunction"},
         )
+        self.assertEqual(
+            self.api["Type"],
+            "AWS::Serverless::HttpApi",
+        )
+        self.assertEqual(
+            self.function["Type"],
+            "AWS::Serverless::Function",
+        )
+
+    def test_http_api_is_minimal_and_unauthenticated(self) -> None:
+        properties = self.api["Properties"]
+
+        self.assertEqual(properties["StageName"], "$default")
+        self.assertEqual(
+            properties["Tags"],
+            {
+                "Project": {"Ref": "ProjectName"},
+                "Environment": {"Ref": "EnvironmentName"},
+            },
+        )
+        for absent_property in (
+            "Auth",
+            "CorsConfiguration",
+            "AccessLogSettings",
+            "Domain",
+        ):
+            self.assertNotIn(absent_property, properties)
+
+    def test_function_runtime_packaging_and_limits_are_minimal(self) -> None:
+        properties = self.function["Properties"]
+
+        self.assertEqual(properties["CodeUri"], ".")
+        self.assertEqual(
+            properties["Handler"],
+            "src.ingestion.handler.lambda_handler",
+        )
+        self.assertEqual(properties["Runtime"], "python3.12")
+        self.assertEqual(properties["Architectures"], ["x86_64"])
+        self.assertEqual(properties["MemorySize"], 128)
+        self.assertEqual(properties["Timeout"], 5)
+        self.assertEqual(
+            properties["Environment"],
+            {"Variables": {"LOG_LEVEL": "INFO"}},
+        )
+
+    def test_function_has_exact_post_events_http_route(self) -> None:
+        events = self.function["Properties"]["Events"]
+
+        self.assertEqual(set(events), {"PostEvents"})
+        self.assertEqual(events["PostEvents"]["Type"], "HttpApi")
+        self.assertEqual(
+            events["PostEvents"]["Properties"],
+            {
+                "ApiId": {"Ref": "IngestionHttpApi"},
+                "Path": "/events",
+                "Method": "POST",
+                "PayloadFormatVersion": "2.0",
+            },
+        )
+
+    def test_function_has_no_downstream_permissions_or_network_config(
+        self,
+    ) -> None:
+        properties = self.function["Properties"]
+
+        for absent_property in (
+            "Policies",
+            "Role",
+            "VpcConfig",
+            "FileSystemConfigs",
+            "DeadLetterQueue",
+            "EventInvokeConfig",
+        ):
+            self.assertNotIn(absent_property, properties)
+
+    def test_no_forbidden_downstream_resource_types_exist(self) -> None:
+        forbidden_fragments = (
+            "EventBridge",
+            "Events::",
+            "S3::",
+            "DynamoDB::",
+            "SNS::",
+            "Glue::",
+            "Athena::",
+            "QuickSight::",
+            "IAM::",
+        )
+        resource_types = {
+            resource["Type"] for resource in self.resources.values()
+        }
+
+        for fragment in forbidden_fragments:
+            with self.subTest(fragment=fragment):
+                self.assertTrue(
+                    all(fragment not in value for value in resource_types)
+                )
+
+    def test_sam_fixtures_are_http_api_v2_post_events(self) -> None:
+        fixture_paths = sorted(FIXTURE_ROOT.glob("post-events-*.json"))
+
+        self.assertEqual(len(fixture_paths), 3)
+        for fixture_path in fixture_paths:
+            fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+            with self.subTest(fixture_path=fixture_path):
+                self.assertEqual(fixture["version"], "2.0")
+                self.assertEqual(fixture["routeKey"], "POST /events")
+                self.assertEqual(fixture["rawPath"], "/events")
+                self.assertIsInstance(fixture["body"], str)
+                self.assertIsInstance(fixture["isBase64Encoded"], bool)
 
     def test_environment_example_contains_no_credential_like_data(self) -> None:
         serialized = json.dumps(self.dev_config).lower()
@@ -83,10 +188,10 @@ class AwsFoundationTests(unittest.TestCase):
         self.assertRegex(gitignore, r"(?m)^\.aws-sam/$")
         self.assertRegex(gitignore, r"(?m)^samconfig\.toml$")
 
-    def test_simulator_has_no_aws_sdk_or_network_imports(self) -> None:
+    def test_simulator_remains_independent_from_aws_and_ingestion(self) -> None:
         prohibited_import = re.compile(
             r"^\s*(?:from|import)\s+"
-            r"(?:boto3|botocore|requests|urllib|http\.client|socket)\b",
+            r"(?:boto3|botocore|requests|urllib|http\.client|socket|src)\b",
             re.MULTILINE,
         )
 

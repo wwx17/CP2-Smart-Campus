@@ -401,11 +401,14 @@ The simulator implements all five documented sources individually and in determi
 
 ## AWS Foundation
 
-The repository now contains a resource-free AWS SAM foundation for future, separately approved cloud features. The root `template.yaml` declares the SAM transform and safe `ProjectName` and `EnvironmentName` parameters, but its parsed `Resources` mapping is empty.
+The AWS SAM template now defines the first validation-only ingestion path. It contains exactly one API Gateway HTTP API and one ingestion Lambda function. These resources are defined locally but have not been created or deployed.
 
 Current foundation status:
 
-- No AWS resource is defined.
+- `POST /events` is wired to the ingestion Lambda in `template.yaml`.
+- The function runtime is Python 3.12 with 128 MB memory and a five-second timeout.
+- The only function environment variable is non-secret `LOG_LEVEL=INFO`.
+- The function has no downstream data-service policy or network configuration.
 - No CloudFormation stack has been created.
 - No AWS API has been called.
 - No deployment or local Lambda invocation has occurred.
@@ -413,7 +416,7 @@ Current foundation status:
 - The simulator does not import or depend on AWS code.
 - `samconfig.toml` and `.aws-sam/` are ignored by Git.
 
-The tracked development example is:
+The tracked development parameter example remains:
 
 ```json
 {
@@ -424,7 +427,7 @@ The tracked development example is:
 
 It contains no credentials, account ID, Region, profile, endpoint, or generated resource name. Authentication and Region selection must remain outside the repository through an approved AWS CLI profile, IAM role, or short-lived credential mechanism.
 
-Run the resource-free structural checks with:
+Run the infrastructure structural checks with:
 
 ```bash
 python3.12 -m unittest discover \
@@ -432,7 +435,7 @@ python3.12 -m unittest discover \
   -p "test_*.py"
 ```
 
-These tests parse the template and configuration as mappings, confirm `Resources` is empty, check repository hygiene, and verify that the simulator has no AWS SDK or network imports.
+These tests parse the template and configuration as mappings, verify the exact API and function wiring, reject forbidden downstream resources and policies, check repository hygiene, and confirm that the simulator has no AWS or ingestion dependency.
 
 If SAM CLI is installed, the additional local check is:
 
@@ -440,9 +443,7 @@ If SAM CLI is installed, the additional local check is:
 sam validate --template-file template.yaml --lint
 ```
 
-Some validator versions may reject zero-resource templates. That result must be reported rather than adding a placeholder Lambda, IAM role, API, or other cloud resource.
-
-Future resource-bearing work will follow this sequence:
+Future deployment work will follow this sequence:
 
 1. Select one approved AWS feature and its acceptance criteria.
 2. Confirm the intended non-production account and Region outside the repository.
@@ -453,7 +454,79 @@ Future resource-bearing work will follow this sequence:
 7. Run isolated integration tests.
 8. Delete the temporary stack with `sam delete` and verify cleanup.
 
-None of the build, deployment, integration, or teardown steps has been performed for this resource-free foundation. Detailed guidance is in [the infrastructure README](infrastructure/README.md).
+None of the build, deployment, cloud integration, or teardown steps has been performed. Detailed guidance is in [the infrastructure README](infrastructure/README.md).
+
+## HTTP Event Ingestion
+
+The implemented local contract is:
+
+```text
+POST /events -> API Gateway HTTP API -> ingestion Lambda
+             -> existing source validator -> HTTP response
+```
+
+This feature performs validation only. It does not publish to EventBridge or write to S3, DynamoDB, SNS, Glue, Athena, or QuickSight.
+
+The request body must contain exactly one simulator event object. All five individual event sources are supported; `mixed` is a CLI orchestration mode and is not an event schema.
+
+Successful validation returns `200`:
+
+```json
+{
+  "accepted": true,
+  "message": "Event validated; no downstream write is configured.",
+  "pipeline_stage": "validation",
+  "schema_version": "1.0",
+  "event_id": "12345678-1234-4234-8234-123456789abc",
+  "source": "environmental_sensor",
+  "event_type": "environmental_reading"
+}
+```
+
+Error behavior is stable:
+
+| Status | Conditions |
+| --- | --- |
+| `400` | Missing body, invalid body type, malformed JSON, non-object JSON, invalid Base64, or invalid UTF-8 |
+| `422` | Missing/unsupported source or source-schema validation failure |
+| `500` | Unexpected internal failure with a generic client message |
+
+Raw validator exception messages are never returned to clients. Detailed validation reasons may be logged internally, but request bodies and sensitive headers are not logged.
+
+The handler uses a fixed mapping from each source name to its existing validator. Simulator schemas are unchanged, and the simulator has no dependency on AWS code.
+
+For this feature only, the function uses `CodeUri: .` so SAM packages both `src.ingestion` and the shared `simulator` validators. This is a temporary packaging decision; a later feature may introduce a smaller shared package or layer after its trade-offs are reviewed.
+
+The only configuration is:
+
+```text
+LOG_LEVEL=INFO
+```
+
+Run handler tests without AWS credentials:
+
+```bash
+python3.12 -m unittest tests/unit/test_ingestion_handler.py
+```
+
+With SAM CLI and Docker installed, local fixtures can be used:
+
+```bash
+sam build --template-file template.yaml
+
+sam local invoke IngestionFunction \
+  --event tests/fixtures/sam/post-events-valid-environmental.json
+
+sam local invoke IngestionFunction \
+  --event tests/fixtures/sam/post-events-malformed-json.json
+
+sam local invoke IngestionFunction \
+  --event tests/fixtures/sam/post-events-invalid-schema.json
+
+sam local start-api
+```
+
+The route has no authorizer in this increment. If deployed, it would be unauthenticated and must not be considered production-ready. No deployment has been performed.
 
 ## Prerequisites
 
@@ -583,9 +656,10 @@ Evaluation will use reproducible workload profiles with defined event rates and 
 │   ├── shared/                       # Shared schemas and utilities
 │   ├── storage/                      # S3 and DynamoDB consumers
 │   └── validation/                   # Validation and normalisation
-├── template.yaml                     # Resource-free SAM entry point
+├── template.yaml                     # Validation-only SAM ingestion path
 └── tests/
-    ├── infrastructure/               # Resource-free structural tests
+    ├── fixtures/sam/                 # HTTP API v2 local invocation events
+    ├── infrastructure/               # Parsed SAM ingestion tests
     ├── integration/
     ├── performance/
     └── unit/
@@ -605,4 +679,4 @@ Empty directories contain `.gitkeep` placeholders until their feature phase begi
 
 ## Current Status
 
-All five local simulator sources and deterministic weighted mixed mode are implemented. The resource-free AWS SAM foundation is locally tested, but SAM CLI is not installed in the current development environment. No AWS resources have been defined, created, deployed, or invoked, and no AWS calls have been made. Ingestion remains a future separately reviewed feature.
+All five local simulator sources and deterministic weighted mixed mode are implemented. The validation-only `POST /events` API and ingestion Lambda are defined and locally unit-tested. SAM CLI is not installed in the current development environment, and no AWS resources have been created, deployed, or invoked. EventBridge publication and all downstream processing remain future separately reviewed features.
