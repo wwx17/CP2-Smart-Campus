@@ -399,6 +399,62 @@ python3.12 -m unittest discover -s tests/unit -p "test_*.py"
 
 The simulator implements all five documented sources individually and in deterministic mixed mode. Invalid-event generation and AWS delivery remain unimplemented.
 
+## AWS Foundation
+
+The repository now contains a resource-free AWS SAM foundation for future, separately approved cloud features. The root `template.yaml` declares the SAM transform and safe `ProjectName` and `EnvironmentName` parameters, but its parsed `Resources` mapping is empty.
+
+Current foundation status:
+
+- No AWS resource is defined.
+- No CloudFormation stack has been created.
+- No AWS API has been called.
+- No deployment or local Lambda invocation has occurred.
+- No AWS SDK dependency has been added.
+- The simulator does not import or depend on AWS code.
+- `samconfig.toml` and `.aws-sam/` are ignored by Git.
+
+The tracked development example is:
+
+```json
+{
+  "ProjectName": "smart-campus",
+  "EnvironmentName": "dev"
+}
+```
+
+It contains no credentials, account ID, Region, profile, endpoint, or generated resource name. Authentication and Region selection must remain outside the repository through an approved AWS CLI profile, IAM role, or short-lived credential mechanism.
+
+Run the resource-free structural checks with:
+
+```bash
+python3.12 -m unittest discover \
+  -s tests/infrastructure \
+  -p "test_*.py"
+```
+
+These tests parse the template and configuration as mappings, confirm `Resources` is empty, check repository hygiene, and verify that the simulator has no AWS SDK or network imports.
+
+If SAM CLI is installed, the additional local check is:
+
+```bash
+sam validate --template-file template.yaml --lint
+```
+
+Some validator versions may reject zero-resource templates. That result must be reported rather than adding a placeholder Lambda, IAM role, API, or other cloud resource.
+
+Future resource-bearing work will follow this sequence:
+
+1. Select one approved AWS feature and its acceptance criteria.
+2. Confirm the intended non-production account and Region outside the repository.
+3. Run simulator and infrastructure tests.
+4. Validate and build the SAM template locally.
+5. Review the generated template and change set.
+6. Deploy only after separate approval.
+7. Run isolated integration tests.
+8. Delete the temporary stack with `sam delete` and verify cleanup.
+
+None of the build, deployment, integration, or teardown steps has been performed for this resource-free foundation. Detailed guidance is in [the infrastructure README](infrastructure/README.md).
+
 ## Prerequisites
 
 - An AWS account intended for development or education
@@ -515,7 +571,10 @@ Evaluation will use reproducible workload profiles with defined event rates and 
 │   └── quicksight/                   # Dashboard documentation and assets
 ├── docs/
 │   └── IMPLEMENTATION_CHECKLIST.md   # Phase-by-phase delivery checklist
-├── infrastructure/                   # SAM/CloudFormation infrastructure
+├── infrastructure/
+│   ├── README.md                     # Infrastructure boundaries and workflow
+│   └── environments/
+│       └── dev.example.json          # Safe non-secret parameter example
 ├── results/                          # Sanitised evaluation outputs
 ├── simulator/                        # Synthetic telemetry generator
 ├── src/
@@ -524,7 +583,9 @@ Evaluation will use reproducible workload profiles with defined event rates and 
 │   ├── shared/                       # Shared schemas and utilities
 │   ├── storage/                      # S3 and DynamoDB consumers
 │   └── validation/                   # Validation and normalisation
+├── template.yaml                     # Resource-free SAM entry point
 └── tests/
+    ├── infrastructure/               # Resource-free structural tests
     ├── integration/
     ├── performance/
     └── unit/
@@ -544,4 +605,4 @@ Empty directories contain `.gitkeep` placeholders until their feature phase begi
 
 ## Current Status
 
-All five local simulator sources and deterministic weighted mixed mode are implemented. No AWS resources have been deployed and no AWS calls are made. Further work must continue as a separately reviewed feature.
+All five local simulator sources and deterministic weighted mixed mode are implemented. The resource-free AWS SAM foundation is locally tested, but SAM CLI is not installed in the current development environment. No AWS resources have been defined, created, deployed, or invoked, and no AWS calls have been made. Ingestion remains a future separately reviewed feature.

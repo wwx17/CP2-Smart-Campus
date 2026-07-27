@@ -1,0 +1,23 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Transform": "AWS::Serverless-2016-10-31",
+  "Description": "Resource-free AWS SAM foundation for the Smart Campus event-driven pipeline.",
+  "Parameters": {
+    "ProjectName": {
+      "Type": "String",
+      "Default": "smart-campus",
+      "AllowedPattern": "^[a-z0-9-]+$",
+      "Description": "Lowercase project identifier used by future resources."
+    },
+    "EnvironmentName": {
+      "Type": "String",
+      "Default": "dev",
+      "AllowedValues": [
+        "dev",
+        "test"
+      ],
+      "Description": "Isolated non-production environment name."
+    }
+  },
+  "Resources": {}
+}

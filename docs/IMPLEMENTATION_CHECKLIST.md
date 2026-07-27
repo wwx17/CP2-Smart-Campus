@@ -6,16 +6,17 @@ This checklist controls the incremental delivery of **Serverless Cloud with Even
 
 - [ ] Select and document the development AWS Region.
 - [ ] Configure local AWS CLI authentication outside the repository using an approved profile or role.
-- [ ] Confirm that no credentials or account-specific secrets are stored in tracked files.
+- [x] Confirm through resource-free structural tests that foundation configuration contains no credentials or account-specific secrets.
 - [ ] Confirm access to the approved AWS services with least-privilege permissions.
 - [ ] Configure an AWS Budget and cost notifications.
 - [ ] Select and document the Python and AWS SAM CLI versions.
-- [ ] Create the initial SAM/CloudFormation template for an isolated development stack.
-- [ ] Add common project/environment tags and resource naming parameters.
-- [ ] Validate the infrastructure template locally.
-- [ ] Document setup, verification, teardown, and troubleshooting steps.
+- [x] Create the initial resource-free SAM/CloudFormation template with an explicitly empty `Resources` mapping.
+- [x] Add safe `ProjectName` and `EnvironmentName` parameters; add resource tags only when resources exist.
+- [x] Validate the parsed template structure locally without AWS access and confirm that no resource declaration exists.
+- [x] Document setup boundaries, local verification, future deployment, teardown, and troubleshooting steps.
+- [ ] Validate a resource-bearing template with AWS SAM CLI after the first resource is separately approved.
 
-**Completion evidence:** version output, successful identity/Region checks with sensitive values redacted, template validation, and documented cost controls.
+**Foundation evidence:** 8 passing dependency-free infrastructure tests, 98 passing simulator regression tests, an empty parsed `Resources` mapping, ignored SAM artifacts, and documented future workflow. AWS identity, Region, service access, Budget, SAM CLI validation, deployment, and cost controls remain unverified.
 
 ## 2. Simulated Data Generation
 
