@@ -14,4 +14,4 @@ analytics = ["boto3==1.43.50"]
 verification = ["boto3==1.43.50"]
 
 [tool.setuptools.packages.find]
-include = ["simulator*", "analytics*", "operations*"]
+include = ["simulator*", "analytics*", "operations*", "evaluation*"]

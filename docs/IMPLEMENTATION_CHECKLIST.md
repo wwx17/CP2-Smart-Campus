@@ -207,5 +207,13 @@ approves and runs it against an isolated development stack.
 - [ ] Identify practical performance and cost optimisations.
 - [ ] Store sanitised results and methodology under `results/`.
 - [ ] Tear down temporary resources and verify cleanup.
+- [x] Add offline performance summarisation with minimum, median, maximum, p50, p90, p95, and p99.
+- [x] Add low, medium, and high workload assumptions plus external dated and Regional pricing inputs without hard-coded prices.
+- [x] Add final report, traceability, evidence, demonstration, and submission templates without fabricating deployment results.
 
 **Completion evidence:** dated, reproducible measurements; cost calculations with assumptions; conclusions; and confirmed resource cleanup.
+
+**Current final-package evidence:** local mocked and structural tests only.
+SAM validation, deployment, integration verification, measured performance,
+populated pricing, real cost totals, screenshots, cleanup, and final
+submission evidence remain incomplete until separately approved and run.

@@ -389,6 +389,12 @@ for exact commands, JSON readiness reporting, manual approvals, QuickSight
 opt-in, expected charges, rollback considerations, verification checks, and
 retained `verify-` artifacts.
 
+The final deployment workflow creates a non-executed SAM change set first and
+keeps QuickSight disabled initially. Artifact upload/change-set creation,
+execution, integration verification, and cleanup require separate approvals.
+The final evidence package adds no template output, resource, application
+permission, or AWS operation.
+
 ## Local Tests
 
 Run the simulator regressions:

@@ -1,0 +1,57 @@
+{
+  "instructions": "Copy outside tracked source, enter current numeric unit prices for the approved Region, record the pricing date, and retain official source references. Null values are intentionally rejected.",
+  "metadata": {
+    "currency": "USD",
+    "pricing_date": "REQUIRED-YYYY-MM-DD",
+    "region": "REQUIRED-AWS-REGION",
+    "source_references": {
+      "api_gateway": "https://aws.amazon.com/api-gateway/pricing/",
+      "athena": "https://aws.amazon.com/athena/pricing/",
+      "cloudwatch": "https://aws.amazon.com/cloudwatch/pricing/",
+      "dynamodb": "https://aws.amazon.com/dynamodb/pricing/",
+      "eventbridge": "https://aws.amazon.com/eventbridge/pricing/",
+      "glue": "https://aws.amazon.com/glue/pricing/",
+      "lambda": "https://aws.amazon.com/lambda/pricing/",
+      "quicksight": "https://aws.amazon.com/quicksight/pricing/",
+      "s3": "https://aws.amazon.com/s3/pricing/",
+      "sns": "https://aws.amazon.com/sns/pricing/"
+    }
+  },
+  "rates": {
+    "api_gateway": {
+      "requests": null
+    },
+    "athena": {
+      "tb_scanned": null
+    },
+    "cloudwatch": {
+      "log_ingestion_gb": null,
+      "log_storage_gb_month": null
+    },
+    "dynamodb": {
+      "read_request_units": null,
+      "write_request_units": null
+    },
+    "eventbridge": {
+      "custom_events": null
+    },
+    "glue": {
+      "catalog_object_months": null
+    },
+    "lambda": {
+      "gb_seconds": null,
+      "requests": null
+    },
+    "quicksight": {
+      "author_months": null
+    },
+    "s3": {
+      "get_requests": null,
+      "put_requests": null,
+      "storage_gb_month": null
+    },
+    "sns": {
+      "publishes": null
+    }
+  }
+}

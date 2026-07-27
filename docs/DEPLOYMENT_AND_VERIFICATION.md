@@ -81,6 +81,41 @@ S3 buckets must be empty before stack deletion can complete. Development
 lifecycle rules expire raw and Athena result objects after seven days, but
 CloudWatch log retention is not configured by this project.
 
+### Final candidate sequence
+
+Verify Python 3.12, AWS CLI, and SAM CLI; activate a Python 3.12 environment;
+install `.[analytics,verification]`; confirm the profile, account context, and
+Region; and keep QuickSight disabled for the first deployment.
+
+```bash
+sam validate --template-file template.yaml --lint
+sam build --template-file template.yaml
+git tag v0.18-cp2-final-candidate
+```
+
+After explicit approval to upload artifacts and create a change set:
+
+```bash
+sam deploy \
+  --stack-name <approved-stack-name> \
+  --profile <approved-profile> \
+  --region <approved-region> \
+  --capabilities CAPABILITY_IAM \
+  --resolve-s3 \
+  --parameter-overrides \
+      ProjectName=smart-campus \
+      EnvironmentName=dev \
+      EnableQuickSight=false \
+      QuickSightNamespace= \
+      QuickSightPrincipalName= \
+  --no-execute-changeset
+```
+
+Review every resource and IAM change. Execute the reviewed change set only
+after separate deployment approval. Run integration verification only after
+another approval. Commit sanitised evidence and the completed report, then
+place `v0.18-cp2-final` on the final submission commit.
+
 ## Post-deployment verification
 
 The verification command refuses all AWS and HTTP activity without the exact
@@ -93,6 +128,7 @@ python3.12 -m operations.verify_deployment \
   --profile <approved-profile> \
   --region <approved-region> \
   --project-version v0.16-quicksight-foundation \
+  --evidence-report results/generated/performance/verify-run.json \
   --timeout-seconds 180 \
   --poll-interval-seconds 5
 ```
@@ -102,6 +138,10 @@ short local commit. The success summary includes stack name, status,
 CloudFormation timestamp, project version, QuickSight condition, verification
 run ID, and Athena counts. Sensitive SDK responses and account identity are
 not printed.
+
+The optional evidence report contains the exact current local milestone tag,
+stack metadata, measurement classifications, and observed API, S3, DynamoDB,
+SNS-alert, and Athena timings. It adds no AWS operation.
 
 Each run uses a collision-resistant `verify-` run ID. Synthetic device and
 location identifiers also begin `verify-`; UUIDv5 event IDs are derived
@@ -149,3 +189,7 @@ separate review and explicit approval.
 - Athena data visibility and CloudWatch logs are eventually consistent.
 - Authentication, throttling, alarms, DLQs, production retention, and
   production deployment remain outside this milestone.
+
+Final traceability, evidence, evaluation, demonstration, report, and
+submission templates are under `docs/final/`. Files marked
+`TEMPLATE-NOT-EVIDENCE` are not deployment proof.

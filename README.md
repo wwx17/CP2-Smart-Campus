@@ -992,6 +992,14 @@ rollback considerations, retained artifacts, and limitations are documented
 in [Deployment Readiness and End-to-End Verification](docs/DEPLOYMENT_AND_VERIFICATION.md).
 No deployment or cloud verification is performed during implementation.
 
+The final CP2 package is under [`docs/final/`](docs/final/) and contains the
+report template, requirements traceability matrix, evidence guide,
+performance/cost plan, demonstration runbook, and submission checklist.
+Offline evaluators under `evaluation/` summarise measured verification runs
+and calculate low/medium/high estimates from externally supplied, dated,
+Region-specific prices. Prices are never embedded in source, and generated
+evaluation reports include the exact current milestone tag.
+
 ## Testing Strategy
 
 - **Unit tests:** Validate pure business logic, schemas, transformations, and error handling without AWS access.

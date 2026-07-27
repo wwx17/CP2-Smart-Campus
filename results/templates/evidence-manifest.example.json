@@ -1,0 +1,19 @@
+{
+  "evidence_items": [
+    {
+      "capture_time_utc": "NOT-COLLECTED",
+      "collector": "NOT-COLLECTED",
+      "evidence_id": "01-local-001",
+      "filename": "NOT-COLLECTED",
+      "notes": "Template only; no deployment evidence has been collected.",
+      "related_requirement": "Local readiness and test evidence",
+      "sanitisation_status": "NOT-REVIEWED",
+      "sha256": "NOT-COLLECTED",
+      "source_command_or_console": "NOT-COLLECTED",
+      "verification_run_id": "NOT-APPLICABLE"
+    }
+  ],
+  "generated_at": "NOT-COLLECTED",
+  "milestone_tag": "v0.17-deployment-readiness",
+  "status": "TEMPLATE-NOT-EVIDENCE"
+}

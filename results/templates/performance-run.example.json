@@ -1,0 +1,19 @@
+{
+  "generated_at": "NOT-COLLECTED",
+  "measurement_classification": {
+    "api": "measured client wall-clock",
+    "athena": "measured client wall-clock",
+    "downstream": "first-observed within polling resolution"
+  },
+  "metrics": {
+    "api_breach_latency_ms": 0,
+    "api_normal_latency_ms": 0,
+    "athena_query_latency_ms": 0,
+    "dynamodb_state_latency_ms": 0,
+    "s3_archive_latency_ms": 0,
+    "sns_alert_latency_ms": 0
+  },
+  "milestone_tag": "v0.17-deployment-readiness",
+  "report_type": "TEMPLATE-NOT-EVIDENCE",
+  "run_id": "verify-0000000000000000"
+}

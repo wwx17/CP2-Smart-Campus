@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from io import StringIO
 import json
 from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import Mock
 
@@ -159,6 +160,41 @@ class DeploymentVerificationTests(unittest.TestCase):
             with self.subTest(option=option):
                 self.assertEqual(result, 2)
                 factory.assert_not_called()
+
+    def test_optional_evidence_report_contains_current_tag_and_timings(
+        self,
+    ) -> None:
+        adapter = self._adapter()
+        with tempfile.TemporaryDirectory() as directory:
+            report_path = Path(directory) / "verify-report.json"
+            result = main(
+                [
+                    "--confirm-aws-verification",
+                    *BASE_ARGS,
+                    "--evidence-report",
+                    str(report_path),
+                ],
+                adapter_factory=Mock(return_value=adapter),
+                run_id_factory=lambda: RUN_ID,
+                now=lambda: START,
+                project_root=PROJECT_ROOT,
+                monotonic=Mock(return_value=0.0),
+                sleep=Mock(),
+                stdout=StringIO(),
+                stderr=StringIO(),
+            )
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(result, EXIT_SUCCESS)
+        self.assertEqual(
+            report["milestone_tag"],
+            "v0.17-deployment-readiness",
+        )
+        self.assertEqual(report["run_id"], RUN_ID)
+        self.assertEqual(
+            report["report_type"],
+            "deployed_integration_verification",
+        )
+        self.assertIn("s3_archive_latency_ms", report["metrics"])
 
 
 if __name__ == "__main__":

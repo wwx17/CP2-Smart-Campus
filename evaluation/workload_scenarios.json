@@ -1,0 +1,124 @@
+{
+  "assumptions": {
+    "average_event_size_kib": 1.0,
+    "days_per_month": 30,
+    "description": "Synthetic environmental-pipeline monthly workload assumptions; counts are not measured prices.",
+    "retention_days": 7
+  },
+  "scenarios": {
+    "low": {
+      "api_gateway": {
+        "requests": 300000
+      },
+      "athena": {
+        "tb_scanned": 0.002
+      },
+      "cloudwatch": {
+        "log_ingestion_gb": 0.3,
+        "log_storage_gb_month": 0.07
+      },
+      "dynamodb": {
+        "read_request_units": 1000,
+        "write_request_units": 300000
+      },
+      "eventbridge": {
+        "custom_events": 300000
+      },
+      "glue": {
+        "catalog_object_months": 2
+      },
+      "lambda": {
+        "gb_seconds": 2250,
+        "requests": 1200000
+      },
+      "quicksight": {
+        "author_months": 0
+      },
+      "quicksight_enabled": false,
+      "s3": {
+        "get_requests": 1000,
+        "put_requests": 300000,
+        "storage_gb_month": 0.07
+      },
+      "sns": {
+        "publishes": 3000
+      }
+    },
+    "medium": {
+      "api_gateway": {
+        "requests": 3000000
+      },
+      "athena": {
+        "tb_scanned": 0.02
+      },
+      "cloudwatch": {
+        "log_ingestion_gb": 3.0,
+        "log_storage_gb_month": 0.7
+      },
+      "dynamodb": {
+        "read_request_units": 10000,
+        "write_request_units": 3000000
+      },
+      "eventbridge": {
+        "custom_events": 3000000
+      },
+      "glue": {
+        "catalog_object_months": 2
+      },
+      "lambda": {
+        "gb_seconds": 22500,
+        "requests": 12000000
+      },
+      "quicksight": {
+        "author_months": 0
+      },
+      "quicksight_enabled": false,
+      "s3": {
+        "get_requests": 10000,
+        "put_requests": 3000000,
+        "storage_gb_month": 0.7
+      },
+      "sns": {
+        "publishes": 30000
+      }
+    },
+    "high": {
+      "api_gateway": {
+        "requests": 30000000
+      },
+      "athena": {
+        "tb_scanned": 0.2
+      },
+      "cloudwatch": {
+        "log_ingestion_gb": 30.0,
+        "log_storage_gb_month": 7.0
+      },
+      "dynamodb": {
+        "read_request_units": 100000,
+        "write_request_units": 30000000
+      },
+      "eventbridge": {
+        "custom_events": 30000000
+      },
+      "glue": {
+        "catalog_object_months": 2
+      },
+      "lambda": {
+        "gb_seconds": 225000,
+        "requests": 120000000
+      },
+      "quicksight": {
+        "author_months": 0
+      },
+      "quicksight_enabled": false,
+      "s3": {
+        "get_requests": 100000,
+        "put_requests": 30000000,
+        "storage_gb_month": 7.0
+      },
+      "sns": {
+        "publishes": 300000
+      }
+    }
+  }
+}
