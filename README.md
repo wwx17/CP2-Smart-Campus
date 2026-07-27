@@ -402,9 +402,9 @@ The simulator implements all five documented sources individually and in determi
 ## AWS Foundation
 
 The AWS SAM template defines HTTP ingestion, one custom EventBridge bus, five
-source-routing patterns, and parallel environmental S3 archival and DynamoDB
-current-state paths. These resources are defined locally but have not been
-created or deployed.
+source-routing patterns, and independent environmental S3 archival, DynamoDB
+current-state, and SNS alert paths. These resources are defined locally but
+have not been created or deployed.
 
 Current foundation status:
 
@@ -413,8 +413,8 @@ Current foundation status:
 - The function receives non-secret `LOG_LEVEL=INFO` and a reference-based
   `EVENT_BUS_NAME`.
 - Its only downstream permission is `events:PutEvents` on the custom bus ARN.
-- The environmental rule is enabled with independent archive and state Lambda
-  targets.
+- The environmental rule is enabled with independent archive, state, and alert
+  Lambda targets.
 - The other four exact source-routing rules remain disabled and targetless.
 - The archival function has only `s3:PutObject` on the raw bucket's `raw/*`
   object ARN.
@@ -449,9 +449,9 @@ python3.12 -m unittest discover \
 ```
 
 These tests parse the template and configuration as mappings, verify the API,
-functions, bus, IAM, routing contracts, S3 and DynamoDB settings, and storage
-fixtures; reject forbidden downstream resources and policies; and confirm
-that the simulator has no AWS dependency.
+functions, bus, IAM, routing contracts, S3, DynamoDB, and SNS settings, and
+local fixtures; reject forbidden downstream resources and policies; and
+confirm that the simulator has no AWS dependency.
 
 If SAM CLI is installed, the additional local check is:
 
@@ -482,8 +482,8 @@ POST /events -> API Gateway HTTP API -> ingestion Lambda
 ```
 
 Only successfully validated events are published. Environmental events can
-match the independent archive and current-state targets defined below. No SNS,
-Glue, Athena, or QuickSight processing is configured.
+match the independent archive, current-state, and alert targets defined below.
+No Glue, Athena, or QuickSight processing is configured.
 
 The request body must contain exactly one simulator event object. All five individual event sources are supported; `mixed` is a CLI orchestration mode and is not an event schema.
 
@@ -582,11 +582,12 @@ Only the environmental routing path has consumers:
 IngestionEventBus
   -> EnvironmentalRoutingRule
        |-> EnvironmentalArchiveFunction -> RawEventsBucket
-       `-> EnvironmentalStateFunction   -> EnvironmentalStateTable
+       |-> EnvironmentalStateFunction   -> EnvironmentalStateTable
+       `-> EnvironmentalAlertFunction   -> EnvironmentalAlertsTopic
 ```
 
 `EnvironmentalRoutingRule` retains the exact source, detail-type, and
-`detail.source=environmental_sensor` pattern. It is enabled with exactly two
+`detail.source=environmental_sensor` pattern. It is enabled with exactly three
 independent Lambda targets. The energy, HVAC, access-control, and room-booking
 rules remain disabled and targetless.
 
@@ -700,13 +701,63 @@ python3.12 -m unittest tests/unit/test_environmental_state.py
 python3.12 -m unittest tests/unit/test_dynamodb_state.py
 ```
 
+## Environmental Threshold Alerts
+
+`EnvironmentalAlertFunction` independently validates the unchanged
+EventBridge envelope and reuses the existing environmental validator. Its
+threshold evaluation is a pure function: it performs no logging or AWS calls
+and returns breaches in this fixed order: temperature below minimum,
+temperature above maximum, humidity below minimum, then humidity above
+maximum.
+
+The development defaults are:
+
+| Variable | Default | Breach comparison |
+| --- | ---: | --- |
+| `TEMPERATURE_LOW_CELSIUS` | `19.0` | temperature `<` threshold |
+| `TEMPERATURE_HIGH_CELSIUS` | `28.0` | temperature `>` threshold |
+| `HUMIDITY_LOW_PERCENT` | `35.0` | humidity `<` threshold |
+| `HUMIDITY_HIGH_PERCENT` | `75.0` | humidity `>` threshold |
+
+Equality is normal. Configuration must be finite, ordered low below high, and
+within the corresponding existing simulator schema range. A normal event
+publishes nothing. One or more breaches produce exactly one SNS message with
+the deterministic subject `Smart Campus Environmental Alert`.
+
+The compact, sorted JSON message includes the original event identity,
+timestamp, source, type, version, synthetic device and location identifiers,
+and every ordered breach. It also includes a deterministic UUIDv5 `alert_id`
+derived from the event ID. The initial severity model is `warning` for one
+breach and `critical` for two or more breaches. This alert contract does not
+change or add fields to the simulator event.
+
+The lazy SNS adapter requires `ENVIRONMENTAL_ALERTS_TOPIC` and performs only
+one `Publish`. The alert Lambda has only `sns:Publish` on the topic ARN.
+Configuration and publication failures fail the invocation for EventBridge
+retry; normal events complete without creating an SNS client. Logs contain
+event and device IDs plus breach count, never the complete payload.
+
+`EnvironmentalAlertsTopic` has no subscription in the template. After a
+separately approved deployment, an approved test recipient can be subscribed
+externally and must confirm an email subscription. Personal addresses and
+phone numbers must not be committed. EventBridge attempts delivery up to two
+more times within one hour; there is no DLQ or alert deduplication/cooldown in
+this increment.
+
+Run the credential-free alert tests with:
+
+```bash
+python3.12 -m unittest tests/unit/test_environmental_alert.py
+python3.12 -m unittest tests/unit/test_sns_alert.py
+```
+
 ## Prerequisites
 
 - An AWS account intended for development or education
 - An AWS IAM identity with only the permissions required for the current phase
 - AWS CLI authentication configured outside this repository
 - A selected AWS Region with the required services available
-- A verified SNS destination before alert tests
+- A verified SNS destination before any future deployed alert test
 - QuickSight enabled in the chosen Region before dashboard work
 - Local Python virtual environment
 - AWS Budgets or equivalent cost notifications configured before deployment

@@ -1,7 +1,7 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
   "Transform": "AWS::Serverless-2016-10-31",
-  "Description": "HTTP ingestion, EventBridge routing, and environmental S3 and DynamoDB storage for the Smart Campus pipeline.",
+  "Description": "HTTP ingestion, EventBridge routing, environmental storage, and SNS alerting for the Smart Campus pipeline.",
   "Parameters": {
     "ProjectName": {
       "Type": "String",
@@ -85,6 +85,19 @@
             "Arn": {
               "Fn::GetAtt": [
                 "EnvironmentalStateFunction",
+                "Arn"
+              ]
+            },
+            "RetryPolicy": {
+              "MaximumEventAgeInSeconds": 3600,
+              "MaximumRetryAttempts": 2
+            }
+          },
+          {
+            "Id": "EnvironmentalAlertFunction",
+            "Arn": {
+              "Fn::GetAtt": [
+                "EnvironmentalAlertFunction",
                 "Arn"
               ]
             },
@@ -489,6 +502,93 @@
         "FunctionName": {
           "Fn::GetAtt": [
             "EnvironmentalStateFunction",
+            "Arn"
+          ]
+        },
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "EnvironmentalRoutingRule",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "EnvironmentalAlertsTopic": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+        "TopicName": {
+          "Fn::Sub": "${ProjectName}-${EnvironmentName}-environmental-alerts"
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": {
+              "Ref": "ProjectName"
+            }
+          },
+          {
+            "Key": "Environment",
+            "Value": {
+              "Ref": "EnvironmentName"
+            }
+          }
+        ]
+      }
+    },
+    "EnvironmentalAlertFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": ".",
+        "Handler": "src.alerting.environmental_alert.lambda_handler",
+        "Runtime": "python3.12",
+        "Architectures": [
+          "x86_64"
+        ],
+        "MemorySize": 128,
+        "Timeout": 10,
+        "Environment": {
+          "Variables": {
+            "LOG_LEVEL": "INFO",
+            "ENVIRONMENTAL_ALERTS_TOPIC": {
+              "Ref": "EnvironmentalAlertsTopic"
+            },
+            "TEMPERATURE_LOW_CELSIUS": "19.0",
+            "TEMPERATURE_HIGH_CELSIUS": "28.0",
+            "HUMIDITY_LOW_PERCENT": "35.0",
+            "HUMIDITY_HIGH_PERCENT": "75.0"
+          }
+        },
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "sns:Publish",
+                "Resource": {
+                  "Ref": "EnvironmentalAlertsTopic"
+                }
+              }
+            ]
+          }
+        ],
+        "Tags": {
+          "Project": {
+            "Ref": "ProjectName"
+          },
+          "Environment": {
+            "Ref": "EnvironmentName"
+          }
+        }
+      }
+    },
+    "EnvironmentalAlertInvokePermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "EnvironmentalAlertFunction",
             "Arn"
           ]
         },

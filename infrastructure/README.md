@@ -8,14 +8,15 @@ POST /events -> IngestionHttpApi -> IngestionFunction
              -> IngestionEventBus
              -> EnvironmentalRoutingRule
                   |-> EnvironmentalArchiveFunction -> RawEventsBucket
-                  `-> EnvironmentalStateFunction -> EnvironmentalStateTable
+                  |-> EnvironmentalStateFunction -> EnvironmentalStateTable
+                  `-> EnvironmentalAlertFunction -> EnvironmentalAlertsTopic
 ```
 
 The resources are defined locally but have not been built, deployed, created, or invoked in AWS.
 
 ## Defined Resources
 
-`template.yaml` contains exactly fourteen directly declared resources:
+`template.yaml` contains exactly seventeen directly declared resources:
 
 - `IngestionEventBus` — one `AWS::Events::EventBus`.
 - `IngestionHttpApi` — `AWS::Serverless::HttpApi` with the `$default` stage.
@@ -29,6 +30,11 @@ The resources are defined locally but have not been built, deployed, created, or
 - `EnvironmentalStateTable` — one on-demand current-state table.
 - `EnvironmentalStateInvokePermission` — source-scoped EventBridge
   invocation permission.
+- `EnvironmentalAlertFunction` — the environmental threshold consumer.
+- `EnvironmentalAlertsTopic` — one SNS notification topic with no
+  subscriptions.
+- `EnvironmentalAlertInvokePermission` — source-scoped EventBridge invocation
+  permission.
 
 The only route is `POST /events` using HTTP API payload format `2.0`. The
 function receives non-secret `LOG_LEVEL=INFO` and `EVENT_BUS_NAME`, whose value
@@ -38,9 +44,10 @@ The function has one downstream permission: `events:PutEvents` on the ARN of
 `IngestionEventBus`. The policy has no wildcard action or resource. SAM also
 synthesizes the Lambda invocation permission and basic logging permissions.
 
-There are exactly two independent EventBridge targets, one S3 bucket, and one
-DynamoDB table. There are no SNS, Glue, Athena, QuickSight, VPC, file-system,
-dead-letter, or other downstream resources.
+There are exactly three independent EventBridge targets, one S3 bucket, one
+DynamoDB table, and one SNS topic. There are no SNS subscriptions, Glue,
+Athena, QuickSight, VPC, file-system, dead-letter, or other downstream
+resources.
 
 ## Publication Contract
 
@@ -84,11 +91,12 @@ requires exactly:
 }
 ```
 
-Only `EnvironmentalRoutingRule` is enabled. It has exactly two targets,
-`EnvironmentalArchiveFunction` and `EnvironmentalStateFunction`, each with
-two EventBridge delivery retries within one hour. EventBridge invokes the
-targets independently, so their execution and failure paths are isolated. The
-other four rules remain disabled and omit `Targets`.
+Only `EnvironmentalRoutingRule` is enabled. It has exactly three targets:
+`EnvironmentalArchiveFunction`, `EnvironmentalStateFunction`, and
+`EnvironmentalAlertFunction`. Each has two EventBridge delivery retries
+within one hour. EventBridge invokes the targets independently, so their
+execution and failure paths are isolated. The other four rules remain
+disabled and omit `Targets`.
 
 Fixtures under `tests/fixtures/eventbridge/` represent EventBridge envelopes
 after `Detail` has become the parsed object-valued `detail`. The local matcher
@@ -160,6 +168,40 @@ The state function has only `dynamodb:PutItem` on
 environmental rule. Ingestion remains limited to `events:PutEvents`, and the
 archive function remains limited to `s3:PutObject`.
 
+## Environmental SNS Alerts
+
+The alert Lambda requires the same unchanged environmental EventBridge
+envelope and existing schema. A pure evaluator returns an ordered breach list
+without logging or AWS interaction. It checks strict low/high thresholds from:
+
+```text
+TEMPERATURE_LOW_CELSIUS=19.0
+TEMPERATURE_HIGH_CELSIUS=28.0
+HUMIDITY_LOW_PERCENT=35.0
+HUMIDITY_HIGH_PERCENT=75.0
+```
+
+Equality is normal. Invalid, non-finite, out-of-schema-range, or unordered
+configuration fails before publication. A normal event sends no message.
+One or more breaches are aggregated into exactly one deterministic compact
+JSON message with subject `Smart Campus Environmental Alert`.
+
+The message contains a UUIDv5 `alert_id` derived from the event ID. The
+initial severity model assigns `warning` to one breach and `critical` to two
+or more. All breaches retain their deterministic evaluation order. These are
+derived notification fields and do not modify the simulator event schema.
+
+The SNS client is lazy and cached. `ENVIRONMENTAL_ALERTS_TOPIC` references
+`EnvironmentalAlertsTopic`; the function's only application-data permission
+is `sns:Publish` on that topic. Publication failures raise for retry and never
+affect the independent archive or state invocations.
+
+The topic intentionally has no email or SMS subscription. Following a
+separately approved deployment, an approved test address may be subscribed
+externally, with recipient confirmation, and later removed. No destination
+belongs in the template or tracked environment files. There is no DLQ,
+cooldown, or cross-delivery deduplication in this increment.
+
 ## Temporary Packaging Decision
 
 `IngestionFunction` uses:
@@ -221,6 +263,13 @@ python3.12 -m unittest tests/unit/test_environmental_state.py
 python3.12 -m unittest tests/unit/test_dynamodb_state.py
 ```
 
+Run the environmental alert and SNS adapter tests:
+
+```bash
+python3.12 -m unittest tests/unit/test_environmental_alert.py
+python3.12 -m unittest tests/unit/test_sns_alert.py
+```
+
 Run parsed-template structural tests:
 
 ```bash
@@ -229,8 +278,8 @@ python3.12 -m unittest discover \
   -p "test_*.py"
 ```
 
-These tests inject or mock EventBridge, S3, and DynamoDB boundaries and require
-neither AWS credentials nor network access.
+These tests inject or mock EventBridge, S3, DynamoDB, and SNS boundaries and
+require neither AWS credentials nor network access.
 
 ## SAM Local Workflow
 
@@ -261,9 +310,10 @@ with an injected mock rather than a cloud call in this increment.
   custom bus.
 - Client responses never contain raw validator exception messages.
 - Request bodies and sensitive headers are not logged.
-- Only environmental events have enabled raw S3 and DynamoDB state targets.
+- Only environmental events have enabled raw S3, DynamoDB state, and SNS
+  alert targets.
 - The other four rules remain disabled and targetless.
-- No event is used for alerting or analytics.
+- Only environmental events are evaluated for alerts; no analytics exists.
 - This feature is not production-ready.
 
 ## Future Deployment Boundary

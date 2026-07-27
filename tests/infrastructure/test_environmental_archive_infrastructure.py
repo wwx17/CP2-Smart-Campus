@@ -148,7 +148,7 @@ class EnvironmentalArchiveInfrastructureTests(unittest.TestCase):
             ],
         )
 
-    def test_archive_target_remains_unchanged_among_two_targets(self) -> None:
+    def test_archive_target_remains_unchanged_among_three_targets(self) -> None:
         enabled = {
             logical_id
             for logical_id, rule in self.rules.items()
@@ -162,7 +162,7 @@ class EnvironmentalArchiveInfrastructureTests(unittest.TestCase):
 
         self.assertEqual(enabled, {"EnvironmentalRoutingRule"})
         self.assertEqual(set(targeted), {"EnvironmentalRoutingRule"})
-        self.assertEqual(len(targeted["EnvironmentalRoutingRule"]), 2)
+        self.assertEqual(len(targeted["EnvironmentalRoutingRule"]), 3)
         self.assertEqual(
             targeted["EnvironmentalRoutingRule"][0],
             {
@@ -192,7 +192,7 @@ class EnvironmentalArchiveInfrastructureTests(unittest.TestCase):
             if resource["Type"] == "AWS::Lambda::Permission"
         ]
         self.assertIn(self.permission, permissions)
-        self.assertEqual(len(permissions), 2)
+        self.assertEqual(len(permissions), 3)
         self.assertEqual(
             self.permission["Properties"],
             {
@@ -242,6 +242,7 @@ class EnvironmentalArchiveInfrastructureTests(unittest.TestCase):
             "AWS::Events::Rule",
             "AWS::S3::Bucket",
             "AWS::DynamoDB::Table",
+            "AWS::SNS::Topic",
             "AWS::Lambda::Permission",
         }
         self.assertTrue(

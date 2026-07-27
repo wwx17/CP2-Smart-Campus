@@ -114,7 +114,7 @@ class EnvironmentalStateInfrastructureTests(unittest.TestCase):
             ],
         )
 
-    def test_environmental_rule_has_exact_two_independent_targets(self) -> None:
+    def test_environmental_rule_has_exact_three_independent_targets(self) -> None:
         properties = self.rule["Properties"]
         self.assertEqual(properties["State"], "ENABLED")
         self.assertEqual(
@@ -146,6 +146,19 @@ class EnvironmentalStateInfrastructureTests(unittest.TestCase):
                     "Arn": {
                         "Fn::GetAtt": [
                             "EnvironmentalStateFunction",
+                            "Arn",
+                        ]
+                    },
+                    "RetryPolicy": {
+                        "MaximumEventAgeInSeconds": 3600,
+                        "MaximumRetryAttempts": 2,
+                    },
+                },
+                {
+                    "Id": "EnvironmentalAlertFunction",
+                    "Arn": {
+                        "Fn::GetAtt": [
+                            "EnvironmentalAlertFunction",
                             "Arn",
                         ]
                     },
@@ -248,6 +261,7 @@ class EnvironmentalStateInfrastructureTests(unittest.TestCase):
             "AWS::Events::Rule",
             "AWS::S3::Bucket",
             "AWS::DynamoDB::Table",
+            "AWS::SNS::Topic",
             "AWS::Lambda::Permission",
         }
         self.assertTrue(

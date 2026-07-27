@@ -82,7 +82,7 @@ incomplete.
 
 - [x] Define the ingestion event source and detail type for validated raw events.
 - [x] Declare five rules with exact source-specific event patterns on the custom bus.
-- [x] Enable only the environmental rule with independent archival and latest-state Lambda targets while keeping its event pattern unchanged.
+- [x] Enable only the environmental rule with independent archival, latest-state, and alert Lambda targets while keeping its event pattern unchanged.
 - [ ] Add rules for storage and alerting consumers.
 - [ ] Ensure rule patterns are narrow and version-aware.
 - [x] Configure bounded EventBridge delivery retries for the environmental target and document the no-DLQ limitation.
@@ -92,7 +92,7 @@ incomplete.
 - [ ] Document how to add a new consumer safely.
 
 **Current evidence:** parsed-template tests verify one enabled environmental
-rule with two independent storage targets and four disabled targetless rules. Narrow
+rule with three independent targets and four disabled targetless rules. Narrow
 local contract tests still verify exact source matching. These tests do not
 emulate all EventBridge operators or prove AWS runtime delivery. Targets for
 other sources, version-aware consumer routing, a DLQ, metrics, alarms, and
@@ -127,12 +127,17 @@ cloud integration remain incomplete.
 
 ## 7. Alerting
 
-- [ ] Define alert rules, severity levels, thresholds, and cooldown/deduplication behaviour.
-- [ ] Add the alerting Lambda and SNS topic/subscription infrastructure.
+- [x] Define strict environmental temperature and humidity thresholds, boundary behaviour, and the initial count-based warning/critical severity model.
+- [x] Add an independently invoked environmental alert Lambda and one SNS topic without embedded subscriptions.
+- [x] Produce one deterministic aggregated SNS JSON message with a UUIDv5 alert ID when one or more thresholds are breached.
+- [x] Isolate the lazy SNS adapter and grant only `sns:Publish` on the environmental topic ARN.
+- [x] Unit-test normal, boundary, individual breach, multiple breach, invalid input, configuration failure, and SNS failure paths without credentials.
+- [ ] Define cooldown and cross-delivery deduplication behaviour.
 - [ ] Verify notification destinations without committing addresses or credentials.
-- [ ] Prevent duplicate or excessive notifications.
+- [ ] Prevent duplicate or excessive notifications across EventBridge retries.
 - [ ] Include useful context without exposing sensitive data.
-- [ ] Add unit tests for threshold boundaries and suppression logic.
+- [x] Include concise synthetic device, location, event, breach, and severity context without complete source payloads in logs.
+- [ ] Add unit tests for future suppression logic.
 - [ ] Add an integration test using a controlled alert event.
 - [ ] Document subscription confirmation, testing, and disabling alerts.
 
