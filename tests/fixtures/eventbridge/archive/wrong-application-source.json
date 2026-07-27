@@ -1,0 +1,7 @@
+{
+  "source": "edu.example.unrelated",
+  "detail-type": "Validated Smart Campus Event",
+  "detail": {
+    "source": "environmental_sensor"
+  }
+}

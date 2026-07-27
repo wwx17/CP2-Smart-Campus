@@ -1,0 +1,13 @@
+{
+  "source": "edu.smartcampus.ingestion",
+  "detail-type": "Validated Smart Campus Event",
+  "detail": {
+    "schema_version": "1.0",
+    "event_id": "46685257-bdd6-40fb-8667-1ad11c80317f",
+    "event_time": "2026-07-24T08:00:00Z",
+    "source": "energy_meter",
+    "event_type": "energy_reading",
+    "data": {},
+    "metadata": {}
+  }
+}

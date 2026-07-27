@@ -48,7 +48,7 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
         self.assertEqual(self.dev_config["ProjectName"], "smart-campus")
         self.assertEqual(self.dev_config["EnvironmentName"], "dev")
 
-    def test_template_contains_api_function_bus_and_five_rules(self) -> None:
+    def test_template_contains_only_approved_increment_resources(self) -> None:
         self.assertEqual(
             set(self.resources),
             {
@@ -60,6 +60,9 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
                 "HvacRoutingRule",
                 "AccessControlRoutingRule",
                 "RoomBookingRoutingRule",
+                "RawEventsBucket",
+                "EnvironmentalArchiveFunction",
+                "EnvironmentalArchiveInvokePermission",
             },
         )
         self.assertEqual(
@@ -186,9 +189,8 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
             ],
         )
 
-    def test_no_downstream_target_resources(self) -> None:
+    def test_no_unapproved_downstream_resources(self) -> None:
         forbidden_fragments = (
-            "S3::",
             "DynamoDB::",
             "SNS::",
             "Glue::",

@@ -401,9 +401,9 @@ The simulator implements all five documented sources individually and in determi
 
 ## AWS Foundation
 
-The AWS SAM template defines the HTTP ingestion path, one custom EventBridge
-bus, and five disabled source-routing contracts. These resources are defined
-locally but have not been created or deployed.
+The AWS SAM template defines HTTP ingestion, one custom EventBridge bus, five
+source-routing patterns, and the environmental S3 archival path. These
+resources are defined locally but have not been created or deployed.
 
 Current foundation status:
 
@@ -412,7 +412,12 @@ Current foundation status:
 - The function receives non-secret `LOG_LEVEL=INFO` and a reference-based
   `EVENT_BUS_NAME`.
 - Its only downstream permission is `events:PutEvents` on the custom bus ARN.
-- Five targetless rules define exact routing patterns and remain disabled.
+- The environmental rule is enabled with one archival Lambda target.
+- The other four exact source-routing rules remain disabled and targetless.
+- The archival function has only `s3:PutObject` on the raw bucket's `raw/*`
+  object ARN.
+- The generated-name raw bucket blocks public access, uses SSE-S3 encryption,
+  and expires development objects after seven days.
 - No CloudFormation stack has been created.
 - No AWS API has been called.
 - No deployment or local Lambda invocation has occurred.
@@ -440,9 +445,9 @@ python3.12 -m unittest discover \
 ```
 
 These tests parse the template and configuration as mappings, verify the API,
-function, bus, IAM, and disabled routing contracts, reject forbidden
-downstream resources and policies, check local matching fixtures, and confirm
-that the simulator has no AWS or ingestion dependency.
+functions, bus, IAM, routing contracts, private bucket settings, and archival
+fixtures; reject forbidden downstream resources and policies; and confirm
+that the simulator has no AWS dependency.
 
 If SAM CLI is installed, the additional local check is:
 
@@ -472,9 +477,9 @@ POST /events -> API Gateway HTTP API -> ingestion Lambda
              -> existing source validator -> EventBridge custom bus
 ```
 
-Only successfully validated events are published. This feature does not add
-EventBridge rules or targets and does not write to S3, DynamoDB, SNS, Glue,
-Athena, or QuickSight.
+Only successfully validated events are published. Environmental events can
+match the archival target defined below. No DynamoDB, SNS, Glue, Athena, or
+QuickSight processing is configured.
 
 The request body must contain exactly one simulator event object. All five individual event sources are supported; `mixed` is a CLI orchestration mode and is not an event schema.
 
@@ -564,6 +569,69 @@ tests rather than a credentialed SAM-local or cloud integration test in this
 increment.
 
 The route has no authorizer in this increment. If deployed, it would be unauthenticated and must not be considered production-ready. No deployment has been performed.
+
+## Environmental Raw-Event Archival
+
+Only the environmental routing path has a consumer:
+
+```text
+IngestionEventBus
+  -> EnvironmentalRoutingRule
+  -> EnvironmentalArchiveFunction
+  -> RawEventsBucket
+```
+
+`EnvironmentalRoutingRule` retains the exact source, detail-type, and
+`detail.source=environmental_sensor` pattern. It is enabled with exactly one
+Lambda target. The energy, HVAC, access-control, and room-booking rules remain
+disabled and targetless.
+
+The archival Lambda defensively checks the EventBridge envelope and reuses the
+existing environmental validator. It writes the unchanged `event.detail`
+object as deterministic UTF-8 JSON using `sort_keys=True` and compact
+separators. One invocation produces one `PutObject` request with:
+
+```text
+ContentType=application/json
+ContentEncoding=utf-8
+```
+
+Objects use:
+
+```text
+raw/source=environmental_sensor/event_date=YYYY-MM-DD/event_id=<UUID>.json
+```
+
+The date is the validated event time converted to UTC. Repeated delivery of
+the same event produces the same key, so a successful retry overwrites rather
+than duplicates that event.
+
+`RawEventsBucket` has no fixed physical name or bucket policy. All four public
+access blocks are enabled, object ownership is bucket-owner enforced, and
+default SSE-S3 encryption uses AES256. For development, `raw/` objects expire
+after seven days and the bucket has delete-on-stack-removal attributes.
+CloudFormation can delete only an empty bucket, so an approved teardown may
+need to wait for expiration or explicitly empty the synthetic development
+bucket. Production retention, versioning, Object Lock, and deletion policy
+require a separate decision.
+
+The archival function receives `RAW_EVENTS_BUCKET` by reference and has only
+`s3:PutObject` on that bucket's `raw/*` objects. EventBridge receives one
+source-scoped Lambda invocation permission. Validation and storage failures
+use distinct internal exception types and fail the Lambda invocation without
+logging complete payloads.
+
+EventBridge delivery uses two retries within one hour. Lambda asynchronous
+function errors use the service retry behavior. No DLQ is included in this
+increment, so events can be discarded after retries are exhausted; adding
+failure retention requires separate approval.
+
+Run the credential-free archival tests with:
+
+```bash
+python3.12 -m unittest tests/unit/test_environmental_archive.py
+python3.12 -m unittest tests/unit/test_s3_archive.py
+```
 
 ## Prerequisites
 
@@ -691,9 +759,9 @@ Evaluation will use reproducible workload profiles with defined event rates and 
 │   ├── alerting/                     # Alert evaluation and notification
 │   ├── ingestion/                    # API ingestion handler
 │   ├── shared/                       # Shared schemas and utilities
-│   ├── storage/                      # S3 and DynamoDB consumers
+│   ├── storage/                      # Environmental S3 archive and adapter
 │   └── validation/                   # Validation and normalisation
-├── template.yaml                     # HTTP ingestion and EventBridge publishing
+├── template.yaml                     # Ingestion, routing, and environmental archive
 └── tests/
     ├── fixtures/eventbridge/         # Parsed EventBridge routing envelopes
     ├── fixtures/sam/                 # HTTP API v2 local invocation events
@@ -721,8 +789,8 @@ All five local simulator sources and deterministic weighted mixed mode are
 implemented. The `POST /events` Lambda validates individual events and has a
 locally unit-tested adapter for publishing accepted events to one custom
 EventBridge bus. The SAM definition includes that bus and a bus-scoped
-`events:PutEvents` permission. Five disabled, targetless rules locally define
-mutually exclusive exact-match contracts for the supported sources. They will
-remain disabled until real targets are separately approved. No AWS resources
-have been created, deployed, or invoked. All downstream processing remains a
-future separately reviewed feature.
+`events:PutEvents` permission. The environmental rule is enabled with one
+locally tested archival Lambda target and a private encrypted development
+bucket. The other four rules remain disabled and targetless. No AWS resources
+have been created, deployed, or invoked. DynamoDB, alerting, analytics, and
+the other source consumers remain future separately reviewed features.

@@ -97,7 +97,7 @@ class EventBridgeRoutingContractTests(unittest.TestCase):
         )
         self.assertEqual(len(self.rules), 5)
 
-    def test_rules_are_disabled_targetless_and_on_custom_bus(self) -> None:
+    def test_rules_have_approved_state_and_targets_on_custom_bus(self) -> None:
         for logical_id, rule in self.rules.items():
             properties = rule["Properties"]
             with self.subTest(logical_id=logical_id):
@@ -105,8 +105,12 @@ class EventBridgeRoutingContractTests(unittest.TestCase):
                     properties["EventBusName"],
                     {"Ref": "IngestionEventBus"},
                 )
-                self.assertEqual(properties["State"], "DISABLED")
-                self.assertNotIn("Targets", properties)
+                if logical_id == "EnvironmentalRoutingRule":
+                    self.assertEqual(properties["State"], "ENABLED")
+                    self.assertEqual(len(properties["Targets"]), 1)
+                else:
+                    self.assertEqual(properties["State"], "DISABLED")
+                    self.assertNotIn("Targets", properties)
                 self.assertNotIn("RoleArn", properties)
 
     def test_rule_names_follow_project_environment_convention(self) -> None:
@@ -203,15 +207,35 @@ class EventBridgeRoutingContractTests(unittest.TestCase):
                 self.assertIn("detail-type", event)
                 self.assertIsInstance(event.get("detail"), dict)
 
-    def test_rules_add_no_target_or_iam_resources_or_permissions(self) -> None:
+    def test_only_environmental_rule_adds_one_approved_target(self) -> None:
         resource_types = {
             resource["Type"] for resource in self.resources.values()
         }
         self.assertNotIn("AWS::IAM::Role", resource_types)
         self.assertNotIn("AWS::IAM::Policy", resource_types)
 
-        for rule in self.rules.values():
-            self.assertNotIn("Targets", rule["Properties"])
+        for logical_id, rule in self.rules.items():
+            if logical_id == "EnvironmentalRoutingRule":
+                self.assertEqual(
+                    rule["Properties"]["Targets"],
+                    [
+                        {
+                            "Id": "EnvironmentalArchiveFunction",
+                            "Arn": {
+                                "Fn::GetAtt": [
+                                    "EnvironmentalArchiveFunction",
+                                    "Arn",
+                                ]
+                            },
+                            "RetryPolicy": {
+                                "MaximumEventAgeInSeconds": 3600,
+                                "MaximumRetryAttempts": 2,
+                            },
+                        }
+                    ],
+                )
+            else:
+                self.assertNotIn("Targets", rule["Properties"])
             self.assertNotIn("RoleArn", rule["Properties"])
 
         self.assertEqual(

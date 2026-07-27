@@ -81,26 +81,32 @@ incomplete.
 ## 5. EventBridge Routing
 
 - [x] Define the ingestion event source and detail type for validated raw events.
-- [x] Declare five disabled, targetless rules with exact source-specific event patterns on the custom bus.
+- [x] Declare five rules with exact source-specific event patterns on the custom bus.
+- [x] Enable only the environmental rule with exactly one archival Lambda target while keeping its event pattern unchanged.
 - [ ] Add rules for storage and alerting consumers.
 - [ ] Ensure rule patterns are narrow and version-aware.
-- [ ] Configure retry and failure-handling behaviour.
-- [ ] Grant only required target invocation permissions.
+- [x] Configure bounded EventBridge delivery retries for the environmental target and document the no-DLQ limitation.
+- [x] Grant only the source-scoped Lambda invocation permission required by the environmental rule.
 - [x] Contract-test exact matching, mutual exclusivity, malformed envelopes, and unrelated envelopes using parsed local fixtures.
 - [ ] Add metrics and alarms for failed delivery.
 - [ ] Document how to add a new consumer safely.
 
-**Current evidence:** parsed-template tests verify five disabled and targetless
-rules; narrow local contract tests verify each supported source matches exactly
-one pattern and negative fixtures match none. These tests do not emulate all
-EventBridge operators or prove AWS runtime delivery. Real targets, enabled
-rules, version-aware consumer routing, retries, failure visibility, and cloud
-integration remain incomplete.
+**Current evidence:** parsed-template tests verify one enabled environmental
+rule with one archival Lambda target and four disabled targetless rules. Narrow
+local contract tests still verify exact source matching. These tests do not
+emulate all EventBridge operators or prove AWS runtime delivery. Targets for
+other sources, version-aware consumer routing, a DLQ, metrics, alarms, and
+cloud integration remain incomplete.
 
 **Completion evidence:** integration tests proving expected routes, rejected non-matches, retries, and failure visibility.
 
 ## 6. S3 and DynamoDB Storage
 
+- [x] Define and locally test the environmental raw-event JSON body and deterministic `raw/source=environmental_sensor/event_date=YYYY-MM-DD/event_id=<UUID>.json` key.
+- [x] Add one generated-name development bucket with SSE-S3 encryption, full public-access blocking, bucket-owner-enforced ownership, and seven-day raw-object expiration.
+- [x] Implement an environmental archival Lambda and lazy S3 adapter that preserve the validated EventBridge detail.
+- [x] Grant only `s3:PutObject` on the raw bucket's `raw/*` object ARN.
+- [x] Unit-test one write per valid environmental event, unchanged JSON, stable keys, invalid-envelope rejection, and SDK failures without credentials.
 - [ ] Define the historical S3 object format and partition strategy.
 - [ ] Define the DynamoDB partition/sort keys and access patterns.
 - [ ] Configure encryption, public-access blocking, retention, and lifecycle policies.

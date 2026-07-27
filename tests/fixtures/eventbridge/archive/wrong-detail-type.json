@@ -1,0 +1,7 @@
+{
+  "source": "edu.smartcampus.ingestion",
+  "detail-type": "Unvalidated Smart Campus Event",
+  "detail": {
+    "source": "environmental_sensor"
+  }
+}

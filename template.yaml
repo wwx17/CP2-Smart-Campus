@@ -1,7 +1,7 @@
 {
   "AWSTemplateFormatVersion": "2010-09-09",
   "Transform": "AWS::Serverless-2016-10-31",
-  "Description": "HTTP ingestion and EventBridge publication for the Smart Campus event-driven pipeline.",
+  "Description": "HTTP ingestion, EventBridge routing, and environmental S3 archival for the Smart Campus pipeline.",
   "Parameters": {
     "ProjectName": {
       "Type": "String",
@@ -48,11 +48,11 @@
         "Name": {
           "Fn::Sub": "${ProjectName}-${EnvironmentName}-route-environmental"
         },
-        "Description": "Disabled routing contract for validated environmental sensor events.",
+        "Description": "Route validated environmental sensor events to raw S3 archival.",
         "EventBusName": {
           "Ref": "IngestionEventBus"
         },
-        "State": "DISABLED",
+        "State": "ENABLED",
         "EventPattern": {
           "source": [
             "edu.smartcampus.ingestion"
@@ -65,7 +65,22 @@
               "environmental_sensor"
             ]
           }
-        }
+        },
+        "Targets": [
+          {
+            "Id": "EnvironmentalArchiveFunction",
+            "Arn": {
+              "Fn::GetAtt": [
+                "EnvironmentalArchiveFunction",
+                "Arn"
+              ]
+            },
+            "RetryPolicy": {
+              "MaximumEventAgeInSeconds": 3600,
+              "MaximumRetryAttempts": 2
+            }
+          }
+        ]
       }
     },
     "EnergyMeterRoutingRule": {
@@ -241,6 +256,130 @@
               "PayloadFormatVersion": "2.0"
             }
           }
+        }
+      }
+    },
+    "RawEventsBucket": {
+      "Type": "AWS::S3::Bucket",
+      "DeletionPolicy": "Delete",
+      "UpdateReplacePolicy": "Delete",
+      "Properties": {
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Id": "ExpireDevelopmentRawEvents",
+              "Prefix": "raw/",
+              "Status": "Enabled",
+              "ExpirationInDays": 7
+            }
+          ]
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": {
+              "Ref": "ProjectName"
+            }
+          },
+          {
+            "Key": "Environment",
+            "Value": {
+              "Ref": "EnvironmentName"
+            }
+          }
+        ]
+      }
+    },
+    "EnvironmentalArchiveFunction": {
+      "Type": "AWS::Serverless::Function",
+      "Properties": {
+        "CodeUri": ".",
+        "Handler": "src.storage.environmental_archive.lambda_handler",
+        "Runtime": "python3.12",
+        "Architectures": [
+          "x86_64"
+        ],
+        "MemorySize": 128,
+        "Timeout": 10,
+        "Environment": {
+          "Variables": {
+            "LOG_LEVEL": "INFO",
+            "RAW_EVENTS_BUCKET": {
+              "Ref": "RawEventsBucket"
+            }
+          }
+        },
+        "Policies": [
+          {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "s3:PutObject",
+                "Resource": {
+                  "Fn::Sub": [
+                    "${BucketArn}/raw/*",
+                    {
+                      "BucketArn": {
+                        "Fn::GetAtt": [
+                          "RawEventsBucket",
+                          "Arn"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "Tags": {
+          "Project": {
+            "Ref": "ProjectName"
+          },
+          "Environment": {
+            "Ref": "EnvironmentName"
+          }
+        }
+      }
+    },
+    "EnvironmentalArchiveInvokePermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "EnvironmentalArchiveFunction",
+            "Arn"
+          ]
+        },
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "EnvironmentalRoutingRule",
+            "Arn"
+          ]
         }
       }
     }
