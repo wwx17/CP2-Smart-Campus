@@ -1,4 +1,7 @@
 {
   "ProjectName": "smart-campus",
-  "EnvironmentName": "dev"
+  "EnvironmentName": "dev",
+  "EnableQuickSight": "false",
+  "QuickSightNamespace": "",
+  "QuickSightPrincipalName": ""
 }

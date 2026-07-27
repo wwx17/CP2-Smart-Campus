@@ -974,6 +974,24 @@ The intended workflow for each deployable increment is:
 
 Production deployment is not part of the initial capstone scope.
 
+### Deployment readiness and verification
+
+The local readiness command checks tools, Python 3.12, the selected local AWS
+profile and Region, parameters, template parsing, tests, SAM validation, and
+Git state. It makes zero AWS calls by default. A read-only identity check is
+available only through `--check-identity`, and an optional JSON report records
+overall status, checks, exit code, timestamp, and detected tool versions.
+
+Post-deployment verification is a separate, explicitly confirmed command. It
+uses only stack-discovered resources, bounded polling, synthetic `verify-`
+identifiers, allowlisted Athena SQL, and safe reads after submitting the
+approved verification events. It adds no subscription and deletes no data.
+
+Exact commands, approval checkpoints, expected charges, QuickSight opt-in,
+rollback considerations, retained artifacts, and limitations are documented
+in [Deployment Readiness and End-to-End Verification](docs/DEPLOYMENT_AND_VERIFICATION.md).
+No deployment or cloud verification is performed during implementation.
+
 ## Testing Strategy
 
 - **Unit tests:** Validate pure business logic, schemas, transformations, and error handling without AWS access.

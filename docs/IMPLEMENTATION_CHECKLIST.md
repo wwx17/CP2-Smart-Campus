@@ -184,6 +184,14 @@ permissions remain absent.
 - [ ] Make test fixtures deterministic and free of real data.
 - [ ] Document test commands, required environment variables, and cleanup.
 - [ ] Record coverage and known testing limitations.
+- [x] Add a deterministic deployment-readiness command with optional machine-readable reporting and zero AWS operations by default.
+- [x] Add an explicitly confirmed, bounded post-deployment verification workflow using only stack-discovered resources and synthetic `verify-` identifiers.
+- [x] Credential-free test the readiness, confirmation gate, lazy AWS boundary, allowlisted Athena query, polling limits, and unchanged infrastructure contract.
+
+**Deployment-verification evidence:** local mocked tests and structural
+digests only. No stack was deployed, invoked, queried, or otherwise verified
+in AWS. The documented end-to-end checklist remains pending until an operator
+approves and runs it against an isolated development stack.
 
 **Completion evidence:** repeatable automated test report with failures resolved or explicitly documented.
 

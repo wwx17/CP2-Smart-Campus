@@ -51,12 +51,12 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
                 "QuickSightPrincipalName",
             },
         )
-        self.assertEqual(
-            set(self.dev_config),
-            {"ProjectName", "EnvironmentName"},
-        )
+        self.assertEqual(set(self.dev_config), set(parameters))
         self.assertEqual(self.dev_config["ProjectName"], "smart-campus")
         self.assertEqual(self.dev_config["EnvironmentName"], "dev")
+        self.assertEqual(self.dev_config["EnableQuickSight"], "false")
+        self.assertEqual(self.dev_config["QuickSightNamespace"], "")
+        self.assertEqual(self.dev_config["QuickSightPrincipalName"], "")
 
     def test_template_contains_only_approved_increment_resources(self) -> None:
         self.assertEqual(
@@ -281,7 +281,10 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
         self.assertEqual(project_metadata["project"]["dependencies"], [])
         self.assertEqual(
             project_metadata["project"]["optional-dependencies"],
-            {"analytics": ["boto3==1.43.50"]},
+            {
+                "analytics": ["boto3==1.43.50"],
+                "verification": ["boto3==1.43.50"],
+            },
         )
 
 

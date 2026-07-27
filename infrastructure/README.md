@@ -370,6 +370,25 @@ It must never contain credentials, account IDs, profile names, passwords, privat
 
 Authentication and Region selection remain outside the repository through an approved AWS CLI profile, IAM role, or short-lived credentials. `samconfig.toml` and `.aws-sam/` are ignored by Git.
 
+## Deployment readiness and cloud verification boundary
+
+Local operator tooling is under `operations/` and is not imported by any
+Lambda handler. The readiness command makes no AWS request unless
+`--check-identity` is explicitly supplied. The post-deployment command
+constructs its lazy AWS adapter only after
+`--confirm-aws-verification`.
+
+Both commands require explicit profile and Region values; neither contains
+hard-coded resource identifiers. Cloud verification discovers physical names
+from the approved stack, uses bounded polling, and accepts no arbitrary
+endpoint, SQL, bucket, table, topic, ARN, database, workgroup, or result
+location. All operator permissions remain external to this template.
+
+See [`docs/DEPLOYMENT_AND_VERIFICATION.md`](../docs/DEPLOYMENT_AND_VERIFICATION.md)
+for exact commands, JSON readiness reporting, manual approvals, QuickSight
+opt-in, expected charges, rollback considerations, verification checks, and
+retained `verify-` artifacts.
+
 ## Local Tests
 
 Run the simulator regressions:
