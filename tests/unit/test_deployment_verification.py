@@ -187,7 +187,7 @@ class DeploymentVerificationTests(unittest.TestCase):
         self.assertEqual(result, EXIT_SUCCESS)
         self.assertEqual(
             report["milestone_tag"],
-            "v0.17-deployment-readiness",
+            "v0.18-cp2-final",
         )
         self.assertEqual(report["run_id"], RUN_ID)
         self.assertEqual(
