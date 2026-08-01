@@ -741,12 +741,12 @@ Configuration and publication failures fail the invocation for EventBridge
 retry; normal events complete without creating an SNS client. Logs contain
 event and device IDs plus breach count, never the complete payload.
 
-`EnvironmentalAlertsTopic` has no subscription in the template. After a
-separately approved deployment, an approved test recipient can be subscribed
-externally and must confirm an email subscription. Personal addresses and
-phone numbers must not be committed. EventBridge attempts delivery up to two
-more times within one hour; there is no DLQ or alert deduplication/cooldown in
-this increment.
+`EnvironmentalAlertEmailSubscription` is conditional. With the default empty
+`AlertEmailEndpoint`, no subscription is created. An explicitly supplied
+address creates one email subscription to the existing topic and still
+requires recipient confirmation. Personal addresses and phone numbers must
+not be committed. EventBridge attempts delivery up to two more times within
+one hour; there is no DLQ or alert deduplication/cooldown in this increment.
 
 Run the credential-free alert tests with:
 

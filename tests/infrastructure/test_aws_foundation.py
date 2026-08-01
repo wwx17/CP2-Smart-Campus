@@ -49,6 +49,7 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
                 "EnableQuickSight",
                 "QuickSightNamespace",
                 "QuickSightPrincipalName",
+                "AlertEmailEndpoint",
             },
         )
         self.assertEqual(set(self.dev_config), set(parameters))
@@ -57,6 +58,7 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
         self.assertEqual(self.dev_config["EnableQuickSight"], "false")
         self.assertEqual(self.dev_config["QuickSightNamespace"], "")
         self.assertEqual(self.dev_config["QuickSightPrincipalName"], "")
+        self.assertEqual(self.dev_config["AlertEmailEndpoint"], "")
 
     def test_template_contains_only_approved_increment_resources(self) -> None:
         self.assertEqual(
@@ -77,6 +79,7 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
                 "EnvironmentalStateFunction",
                 "EnvironmentalStateInvokePermission",
                 "EnvironmentalAlertsTopic",
+                "EnvironmentalAlertEmailSubscription",
                 "EnvironmentalAlertFunction",
                 "EnvironmentalAlertInvokePermission",
                 "EnvironmentalAnalyticsDatabase",
@@ -129,8 +132,8 @@ class AwsIngestionInfrastructureTests(unittest.TestCase):
         )
         self.assertEqual(properties["Runtime"], "python3.12")
         self.assertEqual(properties["Architectures"], ["x86_64"])
-        self.assertEqual(properties["MemorySize"], 128)
-        self.assertEqual(properties["Timeout"], 5)
+        self.assertEqual(properties["MemorySize"], 256)
+        self.assertEqual(properties["Timeout"], 30)
         self.assertEqual(
             properties["Environment"],
             {

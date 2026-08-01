@@ -89,6 +89,12 @@ def handle_request(
             )
 
         try:
+            LOGGER.info(
+                "event_publication_start source=%s event_type=%s event_id=%s",
+                source,
+                parsed_body["event_type"],
+                parsed_body["event_id"],
+            )
             publisher(parsed_body)
         except Exception:
             LOGGER.exception(

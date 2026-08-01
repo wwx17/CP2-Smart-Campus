@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from analytics.athena.aws_adapter import AnalyticsDeployment
 from operations.aws_adapter import DeploymentMetadata, HttpResult
@@ -167,22 +167,26 @@ class DeploymentVerificationTests(unittest.TestCase):
         adapter = self._adapter()
         with tempfile.TemporaryDirectory() as directory:
             report_path = Path(directory) / "verify-report.json"
-            result = main(
-                [
-                    "--confirm-aws-verification",
-                    *BASE_ARGS,
-                    "--evidence-report",
-                    str(report_path),
-                ],
-                adapter_factory=Mock(return_value=adapter),
-                run_id_factory=lambda: RUN_ID,
-                now=lambda: START,
-                project_root=PROJECT_ROOT,
-                monotonic=Mock(return_value=0.0),
-                sleep=Mock(),
-                stdout=StringIO(),
-                stderr=StringIO(),
-            )
+            with patch(
+                "operations.verify_deployment.git_version",
+                return_value="v0.18-cp2-final",
+            ):
+                result = main(
+                    [
+                        "--confirm-aws-verification",
+                        *BASE_ARGS,
+                        "--evidence-report",
+                        str(report_path),
+                    ],
+                    adapter_factory=Mock(return_value=adapter),
+                    run_id_factory=lambda: RUN_ID,
+                    now=lambda: START,
+                    project_root=PROJECT_ROOT,
+                    monotonic=Mock(return_value=0.0),
+                    sleep=Mock(),
+                    stdout=StringIO(),
+                    stderr=StringIO(),
+                )
             report = json.loads(report_path.read_text(encoding="utf-8"))
         self.assertEqual(result, EXIT_SUCCESS)
         self.assertEqual(

@@ -69,7 +69,7 @@ set, deploying, verifying, or deleting a stack:
 3. Review `git diff`, the template, parameters, and IAM policies.
 4. Run `sam build` only after approval.
 5. Create and review a CloudFormation change set. Confirm it matches the
-   existing 23-resource template and expected conditional QuickSight state.
+   existing 24-resource template and expected conditional resource states.
 6. Deploy only to an isolated development stack after explicit approval.
 7. Run the post-deployment verification below after a second approval.
 8. Review retained verification data and CloudWatch logs.
@@ -108,6 +108,7 @@ sam deploy \
       EnableQuickSight=false \
       QuickSightNamespace= \
       QuickSightPrincipalName= \
+      AlertEmailEndpoint= \
   --no-execute-changeset
 ```
 

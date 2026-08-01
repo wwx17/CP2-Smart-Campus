@@ -10,12 +10,13 @@ from unittest.mock import Mock, patch
 from uuid import UUID
 
 from src.alerting.environmental_alert import (
-    ALERT_SUBJECT,
     AlertConfigurationError,
     AlertValidationError,
     Breach,
+    build_alert_subject,
     build_alert_message,
     evaluate_thresholds,
+    format_alert_email,
     handle_event,
     lambda_handler,
     load_thresholds,
@@ -75,9 +76,13 @@ class EnvironmentalAlertTests(unittest.TestCase):
                 self.assertEqual(breaches[0].measurement, measurement)
                 self.assertEqual(breaches[0].condition, condition)
                 publisher.assert_called_once()
-                message = json.loads(publisher.call_args.args[1])
-                self.assertEqual(message["severity"], "warning")
-                self.assertEqual(len(message["breaches"]), 1)
+                subject, message = publisher.call_args.args
+                self.assertEqual(
+                    subject,
+                    "🚨 Smart Campus Environmental Alert [WARNING]",
+                )
+                self.assertIn("Status      : WARNING", message)
+                self.assertIn("Measurements\n------------", message)
 
     def test_multiple_breaches_publish_one_ordered_aggregated_message(
         self,
@@ -98,9 +103,13 @@ class EnvironmentalAlertTests(unittest.TestCase):
             ],
         )
         publisher.assert_called_once()
-        subject, serialized = publisher.call_args.args
-        message = json.loads(serialized)
-        self.assertEqual(subject, ALERT_SUBJECT)
+        subject, email = publisher.call_args.args
+        internal_json = build_alert_message(event["detail"], breaches)
+        message = json.loads(internal_json)
+        self.assertEqual(
+            subject,
+            "🚨 Smart Campus Environmental Alert [CRITICAL]",
+        )
         self.assertEqual(message["severity"], "critical")
         self.assertEqual(len(message["breaches"]), 2)
         self.assertEqual(
@@ -108,8 +117,67 @@ class EnvironmentalAlertTests(unittest.TestCase):
             ["temperature", "humidity"],
         )
         self.assertEqual(
-            serialized,
+            internal_json,
             json.dumps(message, sort_keys=True, separators=(",", ":")),
+        )
+        self.assertIn(
+            "Temperature : 29.00 °C (Above Maximum 28.00 °C)",
+            email,
+        )
+        self.assertIn(
+            "Humidity    : 78.00 % (Above Maximum 75.00 %)",
+            email,
+        )
+
+    def test_formatted_email_matches_human_readable_contract(self) -> None:
+        detail = self._fixture(
+            ALERT_FIXTURES,
+            "multiple-breaches.json",
+        )["detail"]
+        breaches = [
+            Breach("temperature", "below_minimum", 18.68, 19.0, "celsius"),
+            Breach("humidity", "below_minimum", 34.24, 35.0, "percent"),
+        ]
+        internal = json.loads(build_alert_message(detail, breaches))
+
+        self.assertEqual(
+            build_alert_subject(internal["severity"]),
+            "🚨 Smart Campus Environmental Alert [CRITICAL]",
+        )
+        self.assertEqual(
+            format_alert_email(internal),
+            """==================================================
+         SMART CAMPUS ALERT NOTIFICATION
+==================================================
+
+Status      : CRITICAL
+Alert Type  : Environmental Threshold Breach
+
+Sensor
+------
+Device ID   : env-sensor-001
+Location    : room-a101
+
+Measurements
+------------
+Temperature : 18.68 °C (Below Minimum 19.00 °C)
+Humidity    : 34.24 % (Below Minimum 35.00 %)
+
+Event
+-----
+Event ID    : 46685257-bdd6-40fb-8667-1ad11c80317f
+Timestamp   : 2026-07-24T08:00:00Z
+Source      : environmental_sensor
+
+Action Required
+---------------
+Please inspect the monitored location and verify
+environmental conditions immediately.
+
+==================================================
+Generated automatically by AWS Lambda via Amazon SNS
+Smart Campus Serverless Environmental Monitoring System
+==================================================""",
         )
 
     def test_alert_id_is_stable_uuid5_derived_from_event(self) -> None:

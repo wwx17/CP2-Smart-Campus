@@ -247,6 +247,7 @@ class EnvironmentalArchiveInfrastructureTests(unittest.TestCase):
             "AWS::S3::Bucket",
             "AWS::DynamoDB::Table",
             "AWS::SNS::Topic",
+            "AWS::SNS::Subscription",
             "AWS::Lambda::Permission",
             "AWS::Glue::Database",
             "AWS::Glue::Table",

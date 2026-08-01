@@ -16,11 +16,11 @@ The resources are defined locally but have not been built, deployed, created, or
 
 ## Defined Resources
 
-`template.yaml` contains exactly twenty-one directly declared resources:
+`template.yaml` contains exactly twenty-four directly declared resources:
 
 - `IngestionEventBus` — one `AWS::Events::EventBus`.
 - `IngestionHttpApi` — `AWS::Serverless::HttpApi` with the `$default` stage.
-- `IngestionFunction` — `AWS::Serverless::Function` using Python 3.12, 128 MB memory, and a five-second timeout.
+- `IngestionFunction` — `AWS::Serverless::Function` using Python 3.12, 256 MB memory, and a 30-second timeout.
 - Five `AWS::Events::Rule` source-routing contracts.
 - `EnvironmentalArchiveFunction` — the environmental S3 consumer.
 - `RawEventsBucket` — the private encrypted raw-event bucket.
@@ -31,8 +31,9 @@ The resources are defined locally but have not been built, deployed, created, or
 - `EnvironmentalStateInvokePermission` — source-scoped EventBridge
   invocation permission.
 - `EnvironmentalAlertFunction` — the environmental threshold consumer.
-- `EnvironmentalAlertsTopic` — one SNS notification topic with no
-  subscriptions.
+- `EnvironmentalAlertsTopic` — one SNS notification topic.
+- `EnvironmentalAlertEmailSubscription` — an optional email subscription
+  created only when `AlertEmailEndpoint` is non-empty.
 - `EnvironmentalAlertInvokePermission` — source-scoped EventBridge invocation
   permission.
 - `EnvironmentalAnalyticsDatabase` — one environmental Glue database.
@@ -49,10 +50,11 @@ The function has one downstream permission: `events:PutEvents` on the ARN of
 synthesizes the Lambda invocation permission and basic logging permissions.
 
 There are exactly three independent EventBridge targets, two S3 buckets, one
-DynamoDB table, one SNS topic, one Glue database, one Glue table, and one
-Athena workgroup. There are no SNS subscriptions, Glue crawlers or jobs,
-Athena query executors or scheduled queries, QuickSight, VPC, file-system,
-dead-letter, or other downstream resources.
+DynamoDB table, one SNS topic, one conditional SNS email subscription, one
+Glue database, one Glue table, and one Athena workgroup. There are no Glue
+crawlers or jobs, Athena query executors or scheduled queries, unconditional
+QuickSight resources, VPC, file-system, dead-letter, or other downstream
+resources. The empty `AlertEmailEndpoint` default creates no subscription.
 
 ## Publication Contract
 
@@ -201,11 +203,12 @@ The SNS client is lazy and cached. `ENVIRONMENTAL_ALERTS_TOPIC` references
 is `sns:Publish` on that topic. Publication failures raise for retry and never
 affect the independent archive or state invocations.
 
-The topic intentionally has no email or SMS subscription. Following a
-separately approved deployment, an approved test address may be subscribed
-externally, with recipient confirmation, and later removed. No destination
-belongs in the template or tracked environment files. There is no DLQ,
-cooldown, or cross-delivery deduplication in this increment.
+The optional `EnvironmentalAlertEmailSubscription` uses the existing topic
+and is created only when `AlertEmailEndpoint` is non-empty. The tracked
+default is empty and contains no address. An explicitly supplied email must
+confirm the SNS subscription before receiving alerts and should be removed
+when testing ends. There is no DLQ, cooldown, or cross-delivery deduplication
+in this increment.
 
 ## Environmental Glue and Athena Foundation
 

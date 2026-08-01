@@ -16,13 +16,16 @@ class EnvironmentalAlertInfrastructureTests(unittest.TestCase):
         cls.template = json.loads(TEMPLATE_PATH.read_text(encoding="utf-8"))
         cls.resources = cls.template["Resources"]
         cls.topic = cls.resources["EnvironmentalAlertsTopic"]
+        cls.subscription = cls.resources[
+            "EnvironmentalAlertEmailSubscription"
+        ]
         cls.function = cls.resources["EnvironmentalAlertFunction"]
         cls.permission = cls.resources[
             "EnvironmentalAlertInvokePermission"
         ]
         cls.rule = cls.resources["EnvironmentalRoutingRule"]
 
-    def test_exactly_one_named_topic_exists_without_subscriptions(self) -> None:
+    def test_exactly_one_named_topic_exists(self) -> None:
         topics = [
             resource
             for resource in self.resources.values()
@@ -39,11 +42,57 @@ class EnvironmentalAlertInfrastructureTests(unittest.TestCase):
             },
         )
         self.assertNotIn("Subscription", self.topic["Properties"])
-        self.assertFalse(
-            any(
-                resource["Type"] == "AWS::SNS::Subscription"
-                for resource in self.resources.values()
-            )
+
+    def test_email_subscription_is_optional_and_uses_existing_topic(
+        self,
+    ) -> None:
+        parameter = self.template["Parameters"]["AlertEmailEndpoint"]
+        self.assertEqual(
+            parameter,
+            {
+                "Type": "String",
+                "Default": "",
+                "NoEcho": False,
+                "Description": (
+                    "Optional environmental alert email endpoint; "
+                    "empty creates no subscription."
+                ),
+            },
+        )
+        self.assertEqual(
+            self.template["Conditions"][
+                "CreateEnvironmentalAlertEmailSubscription"
+            ],
+            {
+                "Fn::Not": [
+                    {
+                        "Fn::Equals": [
+                            {"Ref": "AlertEmailEndpoint"},
+                            "",
+                        ]
+                    }
+                ]
+            },
+        )
+        subscriptions = [
+            resource
+            for resource in self.resources.values()
+            if resource["Type"] == "AWS::SNS::Subscription"
+        ]
+        self.assertEqual(subscriptions, [self.subscription])
+        self.assertEqual(
+            self.subscription,
+            {
+                "Type": "AWS::SNS::Subscription",
+                "Condition": (
+                    "CreateEnvironmentalAlertEmailSubscription"
+                ),
+                "Properties": {
+                    "Protocol": "email",
+                    "Endpoint": {"Ref": "AlertEmailEndpoint"},
+                    "TopicArn": {"Ref": "EnvironmentalAlertsTopic"},
+                },
+            },
         )
 
     def test_alert_function_configuration_is_exact(self) -> None:

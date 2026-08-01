@@ -250,6 +250,44 @@ class IngestionHandlerTests(unittest.TestCase):
         self.assertNotIn("internal-aws-sensitive-detail", response["body"])
         publisher.assert_called_once_with(simulator_event)
 
+    def test_logs_publish_context_before_publisher_without_changing_response(
+        self,
+    ) -> None:
+        simulator_event = next(
+            generate_environmental_events(SimulatorConfig.from_values(seed=42))
+        )
+        publisher = Mock()
+
+        with self.assertLogs(
+            "src.ingestion.handler",
+            level="INFO",
+        ) as captured:
+            response = handle_request(
+                _api_event(json.dumps(simulator_event)),
+                publisher=publisher,
+            )
+
+        self.assertEqual(response["statusCode"], 200)
+        self.assertTrue(_response_body(response)["accepted"])
+        publisher.assert_called_once_with(simulator_event)
+        publication_start = next(
+            message
+            for message in captured.output
+            if "event_publication_start" in message
+        )
+        self.assertIn(
+            f"source={simulator_event['source']}",
+            publication_start,
+        )
+        self.assertIn(
+            f"event_type={simulator_event['event_type']}",
+            publication_start,
+        )
+        self.assertIn(
+            f"event_id={simulator_event['event_id']}",
+            publication_start,
+        )
+
     def test_unexpected_validator_failure_returns_generic_500(self) -> None:
         simulator_event = next(
             generate_environmental_events(SimulatorConfig.from_values(seed=42))

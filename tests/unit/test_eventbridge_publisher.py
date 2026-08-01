@@ -46,12 +46,16 @@ class EventBridgePublisherTests(unittest.TestCase):
             "Entries": [{"EventId": "eventbridge-id"}],
         }
 
-        with patch.dict(
-            "os.environ",
-            {"EVENT_BUS_NAME": "smart-campus-dev-ingestion"},
-            clear=True,
-        ):
-            publish_event(original_event, client=client)
+        with self.assertLogs(
+            "src.ingestion.eventbridge",
+            level="INFO",
+        ) as captured:
+            with patch.dict(
+                "os.environ",
+                {"EVENT_BUS_NAME": "smart-campus-dev-ingestion"},
+                clear=True,
+            ):
+                publish_event(original_event, client=client)
 
         client.put_events.assert_called_once_with(
             Entries=[
@@ -72,6 +76,17 @@ class EventBridgePublisherTests(unittest.TestCase):
         )
         self.assertEqual(emitted_detail, before)
         self.assertEqual(original_event, before)
+        messages = "\n".join(captured.output)
+        self.assertIn(
+            "eventbridge_put_events_start "
+            "event_bus_name=smart-campus-dev-ingestion",
+            messages,
+        )
+        self.assertIn(
+            "eventbridge_put_events_response "
+            "failed_entry_count=0 event_id=eventbridge-id",
+            messages,
+        )
 
     def test_missing_or_blank_bus_name_never_calls_client(self) -> None:
         for environment in ({}, {"EVENT_BUS_NAME": "  "}):

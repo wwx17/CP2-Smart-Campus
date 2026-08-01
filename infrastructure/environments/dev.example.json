@@ -3,5 +3,6 @@
   "EnvironmentName": "dev",
   "EnableQuickSight": "false",
   "QuickSightNamespace": "",
-  "QuickSightPrincipalName": ""
+  "QuickSightPrincipalName": "",
+  "AlertEmailEndpoint": ""
 }

@@ -10,7 +10,7 @@ import unittest
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE_PATH = PROJECT_ROOT / "template.yaml"
 EXISTING_RESOURCE_DIGEST = (
-    "b9a018bd73d6cf8cec430b6ee4cca3ed33be982194fd5e0267fa54389c86e49a"
+    "7abd59f888b526ec05ce0265b0ae4773ce673b4135b86cae0e2be16bc578a828"
 )
 QUICKSIGHT_TYPES = {
     "AWS::QuickSight::DataSource",
@@ -190,7 +190,7 @@ class EnvironmentalQuickSightInfrastructureTests(unittest.TestCase):
             with self.subTest(deferred=deferred):
                 self.assertNotIn(deferred, serialized)
 
-    def test_existing_twenty_one_resources_are_structurally_unchanged(
+    def test_existing_twenty_two_non_quicksight_resources_are_locked(
         self,
     ) -> None:
         existing = {
@@ -198,7 +198,7 @@ class EnvironmentalQuickSightInfrastructureTests(unittest.TestCase):
             for name, resource in self.resources.items()
             if resource["Type"] not in QUICKSIGHT_TYPES
         }
-        self.assertEqual(len(existing), 21)
+        self.assertEqual(len(existing), 22)
         canonical = json.dumps(
             existing,
             sort_keys=True,

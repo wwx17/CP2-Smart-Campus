@@ -10,19 +10,19 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = json.loads((ROOT / "template.yaml").read_text(encoding="utf-8"))
 RESOURCE_DIGEST = (
-    "36f8783c498bcbcfa83e3fd73f945b442a9777f25aab3eb4ab038ac6280c7fc9"
+    "f7415d38282729d496edd77b1063e83676f79d3f9101ccc9251f8512441d84c8"
 )
 
 
 class FinalSubmissionBoundaryTests(unittest.TestCase):
-    def test_all_twenty_three_resources_and_iam_are_unchanged(self) -> None:
+    def test_all_twenty_four_resources_and_iam_are_unchanged(self) -> None:
         resources = TEMPLATE["Resources"]
         canonical = json.dumps(
             resources,
             sort_keys=True,
             separators=(",", ":"),
         ).encode()
-        self.assertEqual(len(resources), 23)
+        self.assertEqual(len(resources), 24)
         self.assertEqual(
             hashlib.sha256(canonical).hexdigest(),
             RESOURCE_DIGEST,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from typing import Any
 
@@ -11,6 +12,14 @@ EVENT_DETAIL_TYPE = "Validated Smart Campus Event"
 EVENT_BUS_NAME_ENV = "EVENT_BUS_NAME"
 
 _eventbridge_client: Any | None = None
+
+_VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+_configured_log_level = os.getenv("LOG_LEVEL", "INFO").upper()
+if _configured_log_level not in _VALID_LOG_LEVELS:
+    _configured_log_level = "INFO"
+
+LOGGER = logging.getLogger(__name__)
+LOGGER.setLevel(_configured_log_level)
 
 
 class EventPublicationError(RuntimeError):
@@ -31,6 +40,10 @@ def publish_event(
 
     eventbridge_client = client if client is not None else _get_client()
     try:
+        LOGGER.info(
+            "eventbridge_put_events_start event_bus_name=%s",
+            event_bus_name,
+        )
         response = eventbridge_client.put_events(
             Entries=[
                 {
@@ -50,6 +63,25 @@ def publish_event(
             "EventBridge PutEvents request failed"
         ) from exc
 
+    failed_entry_count = (
+        response.get("FailedEntryCount")
+        if isinstance(response, dict)
+        else None
+    )
+    event_id: Any = None
+    if isinstance(response, dict):
+        entries = response.get("Entries")
+        if (
+            isinstance(entries, list)
+            and entries
+            and isinstance(entries[0], dict)
+        ):
+            event_id = entries[0].get("EventId")
+    LOGGER.info(
+        "eventbridge_put_events_response failed_entry_count=%s event_id=%s",
+        failed_entry_count,
+        event_id,
+    )
     _validate_put_events_response(response)
 
 

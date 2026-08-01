@@ -12,11 +12,11 @@ TEMPLATE = json.loads(
     (PROJECT_ROOT / "template.yaml").read_text(encoding="utf-8")
 )
 EXPECTED_DIGESTS = {
-    "Resources": "36f8783c498bcbcfa83e3fd73f945b442a9777f25aab3eb4ab038ac6280c7fc9",
+    "Resources": "f7415d38282729d496edd77b1063e83676f79d3f9101ccc9251f8512441d84c8",
     "Outputs": "5b799b098b4aca1e3b847fa92e73f268a91a2bf9db09300ff59ea905ef8d84fd",
-    "Parameters": "04683b21cf561c39d0485cc625a8c46ce96b49cce9488ad0861396f760ae279a",
+    "Parameters": "3c2f982b0d1a488cf5847bfd92a4603543ea80df922710534fba9ea04c792bca",
     "Rules": "c37bac025933141fc5b27fe1f0419cf095ea1b2aa3f56d2678add022591db60b",
-    "Conditions": "8db80cb30f56b4fe059e44ed3896e65ffc1129afe1554550ce1a2bf27d9d4f22",
+    "Conditions": "f9be7438a09321c443d3d04d88b6cab5866fbad464541ee8ba00e646bd643e25",
 }
 
 
@@ -34,9 +34,9 @@ class DeploymentVerificationBoundaryTests(unittest.TestCase):
                     expected,
                 )
 
-    def test_no_new_resource_route_target_or_iam_policy_exists(self) -> None:
+    def test_approved_resource_route_target_and_iam_boundary(self) -> None:
         resources = TEMPLATE["Resources"]
-        self.assertEqual(len(resources), 23)
+        self.assertEqual(len(resources), 24)
         self.assertEqual(
             sum(
                 resource["Type"] == "AWS::Serverless::Function"

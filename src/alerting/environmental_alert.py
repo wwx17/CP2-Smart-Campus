@@ -21,7 +21,7 @@ from src.ingestion.eventbridge import EVENT_DETAIL_TYPE, EVENT_SOURCE
 
 AlertPublisher = Callable[[str, str], str]
 
-ALERT_SUBJECT = "Smart Campus Environmental Alert"
+ALERT_SUBJECT = "🚨 Smart Campus Environmental Alert"
 ALERT_TYPE = "environmental_threshold_breach"
 ALERT_ID_NAMESPACE = "edu.smartcampus.alert/environmental"
 
@@ -114,9 +114,12 @@ def handle_event(
         )
         return breaches
 
-    message = build_alert_message(detail, breaches)
+    serialized_alert = build_alert_message(detail, breaches)
+    internal_alert = json.loads(serialized_alert)
+    subject = build_alert_subject(internal_alert["severity"])
+    message = format_alert_email(internal_alert)
     try:
-        publisher(ALERT_SUBJECT, message)
+        publisher(subject, message)
     except AlertPublishError:
         raise
     except Exception as exc:
@@ -246,6 +249,80 @@ def build_alert_message(
         "source": event_detail["source"],
     }
     return json.dumps(message, sort_keys=True, separators=(",", ":"))
+
+
+def build_alert_subject(severity: str) -> str:
+    """Build the human-readable SNS subject from internal severity."""
+    return f"{ALERT_SUBJECT} [{severity.upper()}]"
+
+
+def format_alert_email(alert: Mapping[str, Any]) -> str:
+    """Render the unchanged internal alert object as a plain-text email."""
+    separator = "=" * 50
+    measurement_lines = [
+        _format_breach_line(breach)
+        for breach in alert["breaches"]
+    ]
+    return "\n".join(
+        [
+            separator,
+            "         SMART CAMPUS ALERT NOTIFICATION",
+            separator,
+            "",
+            f"Status      : {str(alert['severity']).upper()}",
+            "Alert Type  : Environmental Threshold Breach",
+            "",
+            "Sensor",
+            "------",
+            f"Device ID   : {alert['device_id']}",
+            f"Location    : {alert['location_id']}",
+            "",
+            "Measurements",
+            "------------",
+            *measurement_lines,
+            "",
+            "Event",
+            "-----",
+            f"Event ID    : {alert['event_id']}",
+            f"Timestamp   : {alert['event_time']}",
+            f"Source      : {alert['source']}",
+            "",
+            "Action Required",
+            "---------------",
+            "Please inspect the monitored location and verify",
+            "environmental conditions immediately.",
+            "",
+            separator,
+            "Generated automatically by AWS Lambda via Amazon SNS",
+            "Smart Campus Serverless Environmental Monitoring System",
+            separator,
+        ]
+    )
+
+
+def _format_breach_line(breach: Mapping[str, Any]) -> str:
+    measurement = breach["measurement"]
+    labels = {
+        "temperature": "Temperature",
+        "humidity": "Humidity",
+    }
+    units = {
+        "celsius": "°C",
+        "percent": "%",
+    }
+    conditions = {
+        "below_minimum": "Below Minimum",
+        "above_maximum": "Above Maximum",
+    }
+    label = labels[measurement]
+    unit = units[breach["unit"]]
+    condition = conditions[breach["condition"]]
+    value = float(breach["value"])
+    threshold = float(breach["threshold"])
+    return (
+        f"{label:<12}: {value:.2f} {unit} "
+        f"({condition} {threshold:.2f} {unit})"
+    )
 
 
 def _validate_threshold_pair(

@@ -40,6 +40,12 @@
       "AllowedPattern": "^$|^[A-Za-z0-9._+=,@-]{1,128}$",
       "ConstraintDescription": "Must be empty or a 1-128 character safe QuickSight user name.",
       "Description": "Approved QuickSight user name; never embed a personal principal ARN."
+    },
+    "AlertEmailEndpoint": {
+      "Type": "String",
+      "Default": "",
+      "NoEcho": false,
+      "Description": "Optional environmental alert email endpoint; empty creates no subscription."
     }
   },
   "Rules": {
@@ -93,6 +99,18 @@
           "Ref": "EnableQuickSight"
         },
         "true"
+      ]
+    },
+    "CreateEnvironmentalAlertEmailSubscription": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AlertEmailEndpoint"
+            },
+            ""
+          ]
+        }
       ]
     }
   },
@@ -313,8 +331,8 @@
         "Architectures": [
           "x86_64"
         ],
-        "MemorySize": 128,
-        "Timeout": 5,
+        "MemorySize": 256,
+        "Timeout": 30,
         "Environment": {
           "Variables": {
             "LOG_LEVEL": "INFO",
@@ -611,6 +629,19 @@
             }
           }
         ]
+      }
+    },
+    "EnvironmentalAlertEmailSubscription": {
+      "Type": "AWS::SNS::Subscription",
+      "Condition": "CreateEnvironmentalAlertEmailSubscription",
+      "Properties": {
+        "Protocol": "email",
+        "Endpoint": {
+          "Ref": "AlertEmailEndpoint"
+        },
+        "TopicArn": {
+          "Ref": "EnvironmentalAlertsTopic"
+        }
       }
     },
     "EnvironmentalAlertFunction": {
