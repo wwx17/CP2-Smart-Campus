@@ -2,30 +2,52 @@
 
 ## Project Overview
 
-This university capstone project proposes a serverless, event-driven platform for collecting, validating, storing, alerting on, and analysing simulated smart-campus sensor data. The design prioritises loose coupling, scalability, observability, security, and measurable cost and performance.
+This completed university Capstone Project implements and documents a
+serverless, event-driven platform for collecting, validating, routing,
+storing, alerting on, and analysing simulated smart-campus data. The deployed
+environmental monitoring path uses Amazon API Gateway, AWS Lambda, Amazon
+EventBridge, Amazon S3, Amazon DynamoDB, Amazon SNS, AWS Glue, and Amazon
+Athena. The design prioritises loose coupling, deterministic testing,
+least-privilege access, encryption, observability, and cost control.
 
-The initial use cases include environmental readings, room occupancy, energy consumption, and equipment-status events. The repository is currently documentation and scaffolding only; implementation will proceed one tested feature at a time.
+The repository also includes a deterministic local simulator for environmental
+sensors, energy meters, HVAC systems, access-control systems, and room-booking
+systems; AWS SAM infrastructure; automated tests; deployment-readiness and
+post-deployment verification tooling; and final evaluation/report templates.
+
+The deployed and evaluated prototype focuses on the environmental monitoring
+pipeline. Although the repository includes deterministic local simulators for
+energy meters, HVAC systems, access-control systems, and room-booking systems,
+these components are provided as extensibility examples for future development
+and were not part of the end-to-end cloud evaluation presented in this
+Capstone Project.
 
 ## Problem Statement
 
-Campus systems commonly produce data in different formats and at uneven rates. A tightly coupled pipeline is difficult to scale, operate, and extend. This project investigates whether managed AWS services and event-driven routing can provide a practical pipeline that handles these variations while remaining suitable for a capstone budget.
+Campus systems commonly produce data in different formats and at uneven rates.
+A tightly coupled pipeline is difficult to scale, operate, and extend. This
+project demonstrated how managed AWS services and event-driven routing can
+provide a practical, independently testable pipeline while remaining suitable
+for a capstone-scale budget.
 
 ## Objectives and Scope
 
 - Generate realistic but synthetic smart-campus telemetry.
 - Ingest events through a controlled serverless API.
-- validate and normalise records into a versioned canonical schema.
+- Validate and normalise records against versioned source schemas.
 - Route events without tightly coupling producers and consumers.
 - Retain analytical history in Amazon S3 and current state in DynamoDB.
 - Send alerts when configured conditions are met.
-- Query historical data with Athena and visualise it with QuickSight.
+- Catalog and query historical environmental data with AWS Glue and Athena.
+- Define a conditional QuickSight foundation while recording the account
+  eligibility limitation that prevented its deployment.
 - Evaluate correctness, latency, throughput, reliability, and estimated cost.
 
 Real physical sensors, production workloads, and machine-learning models are outside the initial scope.
 
 ## Project Architecture Overview
 
-The proposed logical flow is:
+The implemented and deployed environmental flow is:
 
 ```text
 Python simulator
@@ -33,30 +55,41 @@ Python simulator
       v
 Amazon API Gateway -> ingestion Lambda -> EventBridge custom event bus
                                               |
-                                  validation/normalisation Lambda
-                                              |
-                                  normalised EventBridge events
+                                  EnvironmentalRoutingRule
                                     /         |          \
                                    v          v           v
-                                  S3      DynamoDB   alerting Lambda
-                                   |                      |
-                              Glue/Athena                SNS
+                           archive Lambda  state Lambda  alert Lambda
+                                   |          |           |
+                                  S3      DynamoDB       SNS
                                    |
-                              QuickSight
+                            Glue Data Catalog
+                                   |
+                                Athena
 ```
 
-CloudWatch provides logs, metrics, alarms, and operational visibility. IAM roles grant each component only the permissions it needs. Invalid events will be logged safely and directed to a defined failure-handling path during implementation.
+The ingestion Lambda validates one of the five supported simulator schemas
+before publishing the unchanged event to the custom bus. The environmental
+rule has three independent consumers for archive, latest state, and alerts.
+CloudWatch provides Lambda and service logs, while IAM grants each component
+only its required operation. QuickSight remained in the conditional template
+design but was not deployed because the AWS account used for the project was
+not eligible to activate a QuickSight subscription.
 
 ## End-to-End Event Flow
 
 1. The Python simulator creates synthetic sensor readings with no personal data.
-2. API Gateway receives authenticated requests and invokes the ingestion Lambda.
-3. The ingestion function adds trusted metadata and publishes a raw event to EventBridge.
-4. A validation function checks required fields, types, ranges, timestamps, and schema versions, then creates a canonical event.
-5. EventBridge rules route normalised events to storage and alerting consumers.
-6. Historical records are written to partitioned S3 objects; the latest device state is maintained in DynamoDB.
-7. Alert-worthy readings trigger notifications through an alerting Lambda and Amazon SNS.
-8. AWS Glue Data Catalog and Athena expose historical data for QuickSight dashboards.
+2. API Gateway invokes the ingestion Lambda through `POST /events`.
+3. The ingestion Lambda validates required fields, types, ranges, units,
+   timestamps, schema version, source, and event type.
+4. Successfully validated events are published unchanged to the custom
+   EventBridge bus; malformed or invalid requests are rejected first.
+5. The enabled environmental rule independently invokes the archive, state,
+   and alert Lambdas.
+6. The archive Lambda writes partitioned JSON to S3 and the state Lambda uses
+   a conditional DynamoDB write to retain the latest device event.
+7. Threshold breaches produce one aggregated, human-readable SNS alert.
+8. AWS Glue catalogs the environmental S3 archive and Athena runs
+   partition-filtered analytical queries through the enforced workgroup.
 
 ## System Requirements
 
@@ -67,7 +100,9 @@ CloudWatch provides logs, metrics, alarms, and operational visibility. IAM roles
 - A POSIX-compatible terminal on macOS, Linux, or Windows Subsystem for Linux
 - Internet access for AWS API calls and dependency installation
 
-Exact dependency versions will be pinned when implementation begins.
+Runtime and optional operator dependencies are declared in `pyproject.toml`;
+the AWS SDK dependency used by local analytics and verification tooling is
+pinned.
 
 ## Local Simulator Foundation
 
@@ -397,54 +432,57 @@ Run the local unit tests with:
 python3.12 -m unittest discover -s tests/unit -p "test_*.py"
 ```
 
-The simulator implements all five documented sources individually and in deterministic mixed mode. Invalid-event generation and AWS delivery remain unimplemented.
+The simulator implements all five documented sources individually and in
+deterministic mixed mode. It remains deliberately independent of AWS; approved
+operator tooling submits controlled verification events to the deployed API.
 
-## AWS Foundation
+## AWS Implementation
 
-The AWS SAM template defines HTTP ingestion, one custom EventBridge bus, five
-source-routing patterns, and independent environmental S3 archival, DynamoDB
-current-state, SNS alert, and resource-only Glue/Athena analytics paths. These
-resources are defined locally but have not been created or deployed.
+The AWS SAM template defines and was used to deploy the completed
+environmental monitoring pipeline: one HTTP API route, four Python 3.12 Lambda
+functions, one custom EventBridge bus, five narrow routing rules, raw S3
+storage, DynamoDB latest state, SNS alerting, a Glue Data Catalog database and
+external table, and an enforced Athena workgroup with a private results bucket.
 
-Current foundation status:
+Implementation highlights:
 
-- `POST /events` is wired to the ingestion Lambda in `template.yaml`.
-- The function runtime is Python 3.12 with 128 MB memory and a five-second timeout.
-- The function receives non-secret `LOG_LEVEL=INFO` and a reference-based
-  `EVENT_BUS_NAME`.
-- Its only downstream permission is `events:PutEvents` on the custom bus ARN.
-- The environmental rule is enabled with independent archive, state, and alert
-  Lambda targets.
-- The other four exact source-routing rules remain disabled and targetless.
-- The archival function has only `s3:PutObject` on the raw bucket's `raw/*`
-  object ARN.
-- The generated-name raw bucket blocks public access, uses SSE-S3 encryption,
-  and expires development objects after seven days.
-- The generated-name state table uses on-demand billing, AWS-owned encryption,
-  and conditional latest-event writes.
-- One Glue database and projected external table describe only the
-  environmental raw archive.
-- One enforced Athena workgroup writes encrypted results only to a generated,
-  private results bucket with seven-day development retention.
-- No CloudFormation stack has been created.
-- No AWS API has been called.
-- No deployment or local Lambda invocation has occurred.
-- No AWS SDK dependency has been added.
-- The simulator does not import or depend on AWS code.
-- `samconfig.toml` and `.aws-sam/` are ignored by Git.
+- `POST /events` invokes `IngestionFunction`, configured with 256 MB memory and
+  a 30-second timeout.
+- Ingestion uses `LOG_LEVEL=INFO`, a reference-derived `EVENT_BUS_NAME`, and
+  only `events:PutEvents` on the custom bus ARN.
+- `EnvironmentalRoutingRule` is enabled with three independent Lambda targets;
+  the other four source rules remain disabled and targetless.
+- The archive function has only `s3:PutObject` on the raw prefix.
+- The raw and Athena-results buckets have generated names, SSE-S3 encryption,
+  blocked public access, and seven-day development lifecycle rules.
+- The state function has only conditional `dynamodb:PutItem` on the generated
+  on-demand table.
+- The alert function has only `sns:Publish` on the existing environmental
+  topic. An email subscription is optional through `AlertEmailEndpoint` and
+  requires recipient confirmation.
+- The Glue table uses date partition projection over the environmental prefix;
+  Athena uses an enforced workgroup, encrypted output, and a scan cutoff.
+- QuickSight resources remain conditional and were not created in the deployed
+  stack because subscription activation was unavailable for the project AWS
+  account.
+- The simulator still has no AWS runtime dependency; `.aws-sam/` and
+  `samconfig.toml` remain ignored by Git.
 
-The tracked development parameter example remains:
+The tracked development parameters contain only safe defaults and no account,
+Region, profile, generated resource name, credential, or personal email:
 
 ```json
 {
   "ProjectName": "smart-campus",
-  "EnvironmentName": "dev"
+  "EnvironmentName": "dev",
+  "EnableQuickSight": "false",
+  "QuickSightNamespace": "",
+  "QuickSightPrincipalName": "",
+  "AlertEmailEndpoint": ""
 }
 ```
 
-It contains no credentials, account ID, Region, profile, endpoint, or generated resource name. Authentication and Region selection must remain outside the repository through an approved AWS CLI profile, IAM role, or short-lived credential mechanism.
-
-Run the infrastructure structural checks with:
+Run the structural infrastructure checks with:
 
 ```bash
 python3.12 -m unittest discover \
@@ -452,29 +490,19 @@ python3.12 -m unittest discover \
   -p "test_*.py"
 ```
 
-These tests parse the template and configuration as mappings, verify the API,
-functions, bus, IAM, routing contracts, S3, DynamoDB, SNS, Glue, and Athena
-settings, and local fixtures; reject forbidden downstream resources and
-policies; and confirm that the simulator has no AWS dependency.
-
-If SAM CLI is installed, the additional local check is:
+These tests parse the template and configuration, verify exact resource and
+IAM contracts, and require no AWS credentials. SAM validation remains a
+separate local validation layer:
 
 ```bash
 sam validate --template-file template.yaml --lint
 ```
 
-Future deployment work will follow this sequence:
-
-1. Select one approved AWS feature and its acceptance criteria.
-2. Confirm the intended non-production account and Region outside the repository.
-3. Run simulator and infrastructure tests.
-4. Validate and build the SAM template locally.
-5. Review the generated template and change set.
-6. Deploy only after separate approval.
-7. Run isolated integration tests.
-8. Delete the temporary stack with `sam delete` and verify cleanup.
-
-None of the build, deployment, cloud integration, or teardown steps has been performed. Detailed guidance is in [the infrastructure README](infrastructure/README.md).
+The deployment used an explicitly selected development account and Region,
+reviewed parameters and change sets, and post-deployment verification. The
+repeatable deployment, verification, rollback, and cleanup procedures are in
+[the infrastructure README](infrastructure/README.md) and
+[the deployment guide](docs/DEPLOYMENT_AND_VERIFICATION.md).
 
 ## HTTP Event Ingestion
 
@@ -487,7 +515,9 @@ POST /events -> API Gateway HTTP API -> ingestion Lambda
 
 Only successfully validated events are published. Environmental events can
 match the independent archive, current-state, and alert targets defined below.
-No Glue, Athena, or QuickSight processing is configured.
+Archived environmental events are cataloged by Glue and queryable through
+Athena. QuickSight was not deployed because the project AWS account was not
+eligible for subscription activation.
 
 The request body must contain exactly one simulator event object. All five individual event sources are supported; `mixed` is a CLI orchestration mode and is not an event schema.
 
@@ -537,7 +567,9 @@ transformed. Publication succeeds only when `FailedEntryCount` is integer zero,
 `Entries` contains exactly one object, the object has a non-empty `EventId`,
 and it contains neither `ErrorCode` nor `ErrorMessage`.
 
-For this feature only, the function uses `CodeUri: .` so SAM packages both `src.ingestion` and the shared `simulator` validators. This is a temporary packaging decision; a later feature may introduce a smaller shared package or layer after its trade-offs are reviewed.
+The function uses `CodeUri: .` so SAM packages both `src.ingestion` and the
+shared `simulator` validators. This was retained as a pragmatic capstone
+packaging decision; a smaller shared package or Lambda layer is future work.
 
 The function configuration is:
 
@@ -572,11 +604,12 @@ sam local invoke IngestionFunction \
 
 ```
 
-The valid fixture reaches EventBridge and therefore is covered by mocked unit
-tests rather than a credentialed SAM-local or cloud integration test in this
-increment.
+The valid fixture reaches EventBridge and is covered locally by mocked unit
+tests. The deployed integration workflow separately verified accepted and
+malformed requests against the development stack.
 
-The route has no authorizer in this increment. If deployed, it would be unauthenticated and must not be considered production-ready. No deployment has been performed.
+The deployed route has no authorizer and is therefore a controlled
+development/capstone endpoint, not a production-ready public API.
 
 ## Environmental Raw-Event Archival
 
@@ -725,15 +758,18 @@ The development defaults are:
 
 Equality is normal. Configuration must be finite, ordered low below high, and
 within the corresponding existing simulator schema range. A normal event
-publishes nothing. One or more breaches produce exactly one SNS message with
-the deterministic subject `Smart Campus Environmental Alert`.
+publishes nothing. One or more breaches produce exactly one SNS message. Its
+human-readable subject includes severity, for example
+`🚨 Smart Campus Environmental Alert [CRITICAL]`.
 
-The compact, sorted JSON message includes the original event identity,
-timestamp, source, type, version, synthetic device and location identifiers,
-and every ordered breach. It also includes a deterministic UUIDv5 `alert_id`
-derived from the event ID. The initial severity model is `warning` for one
-breach and `critical` for two or more breaches. This alert contract does not
-change or add fields to the simulator event.
+Internally, the compact, sorted JSON alert object retains the original event
+identity, timestamp, source, type, version, synthetic device and location
+identifiers, every ordered breach, and a deterministic UUIDv5 `alert_id`.
+Before publication, that unchanged internal object is rendered as a readable
+plain-text notification containing the sensor, measurements, threshold
+direction, event context, and recommended action. The severity model is
+`warning` for one breach and `critical` for two or more breaches. This alert
+contract does not change the simulator event.
 
 The lazy SNS adapter requires `ENVIRONMENTAL_ALERTS_TOPIC` and performs only
 one `Publish`. The alert Lambda has only `sns:Publish` on the topic ARN.
@@ -804,39 +840,31 @@ examples are in
 [`analytics/athena/environmental_queries.sql`](analytics/athena/environmental_queries.sql);
 every example includes an `event_date` predicate and scan-cost guidance.
 
-No query Lambda, scheduled query, crawler, ETL job, view, or query-client IAM
-permission exists. A future query identity will require a separate
-least-privilege design for the workgroup, catalog, environmental raw prefix,
-and results prefix. No query has been executed and no analytics resource has
-been deployed.
+No query Lambda, scheduled query, crawler, ETL job, or Athena view was needed.
+The deployed Glue database/table and Athena workgroup were validated with
+partition-filtered queries through the local operator CLI. Query permissions
+remain external to the application Lambdas and are supplied through an
+approved operator identity.
 
 ## Environmental QuickSight Foundation
 
-The template defines an opt-in QuickSight foundation for environmental
-analytics. It is disabled by default with `EnableQuickSight=false`, so the
-existing stack can still be created where QuickSight is not activated. When
-explicitly enabled, it creates exactly one Athena data source reusing
-`EnvironmentalAnalyticsWorkGroup` and one `DIRECT_QUERY` dataset over the
-existing environmental Glue database and table. Both resources use the
-existing project/environment tags and naming convention.
+Amazon QuickSight was part of the proposed architecture, and the SAM template
+contains a disabled-by-default conditional foundation for one Athena data
+source and one `DIRECT_QUERY` environmental dataset. These resources reuse the
+implemented Athena workgroup and Glue table and require explicit namespace and
+principal parameters.
 
-Before enabling it, an operator must confirm QuickSight activation and
-edition in the approved AWS account and Region, plus the intended namespace
-and identity. `QuickSightNamespace` and `QuickSightPrincipalName` are
-strictly validated parameters. The principal ARN is constructed from them and
-CloudFormation pseudo parameters; account IDs, Regions, user ARNs, email
-addresses, and personal identifiers are not committed.
+QuickSight could not be deployed because the AWS account used for this project
+was not eligible for QuickSight subscription activation. Consequently, no
+QuickSight data source, dataset, analysis, dashboard, SPICE ingestion,
+calculated field, refresh schedule, or row-level security resource was created.
+This limitation did not block the analytics objective: the environmental S3
+archive was successfully cataloged with AWS Glue and queried and validated
+with Amazon Athena.
 
-The QuickSight service role must already be authorised to use Athena and
-access the environmental source and query-results buckets. This milestone
-adds no application IAM policy. Deployment can fail if QuickSight is inactive
-in the Region, the principal is absent, or service-role access is inadequate.
-
-Analyses, dashboards, SPICE and refresh schedules, calculated fields, and
-row-level security are intentionally deferred to future milestones. Direct
-Query has no refresh schedule and can incur Athena and QuickSight charges
-when used. No deployment was performed; local structural tests do not verify
-account activation or cloud integration.
+The conditional QuickSight definitions remain as documented future work for
+an eligible AWS account. They add no application IAM policy and contain no
+hard-coded account, Region, principal, or personal identifier.
 
 ### Local Athena verification CLI
 
@@ -891,9 +919,9 @@ depends on it. Its required CloudFormation, Athena, Glue, and S3 operator
 permissions must be supplied through a separately reviewed external identity;
 this repository adds no application IAM permission.
 
-The unit and structural tests use mocks and are not cloud integration tests.
-They require no credentials, network, Docker, stack, or AWS resources. No
-deployment or query was performed while implementing this tooling.
+The unit and structural tests use mocks and require no credentials, network,
+Docker, or deployed stack. Deployed Athena verification was performed
+separately with an explicitly approved AWS profile and Region.
 
 ## Prerequisites
 
@@ -901,34 +929,36 @@ deployment or query was performed while implementing this tooling.
 - An AWS IAM identity with only the permissions required for the current phase
 - AWS CLI authentication configured outside this repository
 - A selected AWS Region with the required services available
-- A verified SNS destination before any future deployed alert test
-- QuickSight enabled in the chosen Region before dashboard work
+- An approved, confirmed SNS email subscription when email delivery is tested
+- QuickSight subscription eligibility in the chosen Region before enabling the
+  optional QuickSight resources
 - Local Python virtual environment
-- AWS Budgets or equivalent cost notifications configured before deployment
+- AWS Budgets or equivalent cost notifications configured before deployment or
+  redeployment
 
 No real AWS access keys, secret keys, session tokens, account numbers, or passwords belong in this repository.
 
 ## AWS Services Used
 
-| Service | Planned responsibility |
+| Service | Implemented responsibility and status |
 | --- | --- |
-| Amazon API Gateway | Managed telemetry ingestion endpoint |
-| AWS Lambda | Ingestion, validation, normalisation, storage, and alert processing |
-| Amazon EventBridge | Custom event bus and content-based routing |
-| Amazon S3 | Durable, partitioned historical data lake |
-| Amazon DynamoDB | Low-latency current device state and operational records |
-| Amazon SNS | Alert notification delivery |
-| AWS Glue Data Catalog | Table metadata for stored analytical data |
-| Amazon Athena | Serverless SQL queries over S3 data |
-| Amazon QuickSight | Dashboards and visual analytics |
-| Amazon CloudWatch | Logs, metrics, dashboards, and alarms |
-| AWS IAM | Least-privilege identities and resource access |
-| AWS CloudFormation / SAM | Repeatable infrastructure deployment |
-| AWS Budgets | Cost monitoring and notifications |
+| Amazon API Gateway | Deployed `POST /events` telemetry ingestion endpoint |
+| AWS Lambda | Deployed ingestion, S3 archive, DynamoDB state, and SNS alert processing |
+| Amazon EventBridge | Deployed custom bus and exact-match source routing rules |
+| Amazon S3 | Deployed partitioned environmental archive and Athena results storage |
+| Amazon DynamoDB | Deployed latest environmental device state table |
+| Amazon SNS | Deployed environmental alert topic with an optional email subscription |
+| AWS Glue Data Catalog | Deployed database and external environmental event table |
+| Amazon Athena | Deployed workgroup and validated SQL analytics over the S3 archive |
+| Amazon QuickSight | Proposed conditional foundation; not deployed because the project account was ineligible for subscription activation |
+| Amazon CloudWatch | Operational logs and service telemetry for the deployed pipeline |
+| AWS IAM | Deployed least-privilege execution permissions |
+| AWS CloudFormation / SAM | Repeatable definition and deployment of the stack |
+| AWS Budgets | Recommended account-level cost monitoring outside the application stack |
 
 ## Supported Simulated Event Sources
 
-The simulator is limited initially to the following five source categories. Source identifiers use `snake_case`; measurements and event details belong in the event's `data` object.
+The simulator supports the following five source categories. Source identifiers use `snake_case`; measurements and event details belong in the event's `data` object.
 
 | Simulated source | Source identifier | Supported measurements or events |
 | --- | --- | --- |
@@ -940,11 +970,13 @@ The simulator is limited initially to the following five source categories. Sour
 
 These sources enable environmental monitoring, energy analysis, HVAC operational monitoring, access-flow evaluation, and comparisons between room reservations and actual occupancy. All generated data must use fictitious device, room, location, booking, and RFID identifiers. Simulated RFID values must not represent or be linkable to real people or cards.
 
-Adding another source category or measurement is a documented schema change and is outside the initial implementation scope unless reviewed and approved first.
+Adding another source category or measurement requires a documented and
+reviewed schema change.
 
 ## Project Milestones
 
-The implementation follows ten phases, each with explicit completion criteria in [the implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md):
+The project was delivered through ten phases with explicit completion criteria
+recorded in [the implementation checklist](docs/IMPLEMENTATION_CHECKLIST.md):
 
 1. AWS environment setup
 2. Simulated data generation
@@ -953,15 +985,17 @@ The implementation follows ten phases, each with explicit completion criteria in
 5. EventBridge routing
 6. S3 and DynamoDB storage
 7. Alerting
-8. Athena and QuickSight analytics
+8. Glue and Athena analytics, with a conditional QuickSight foundation
 9. Automated testing
 10. Performance and cost evaluation
 
-Only one feature should be implemented at a time. Each feature must be explained and tested before work moves to the next feature.
+Features were implemented, explained, and tested incrementally. QuickSight
+activation was the documented exception: the account was not eligible, so the
+deployed analytics validation used Glue and Athena.
 
 ## Deployment Workflow
 
-The intended workflow for each deployable increment is:
+The project used, and retains for future changes, this deployment workflow:
 
 1. Select one checklist feature and define its acceptance criteria.
 2. Implement locally using environment variables for configuration.
@@ -972,7 +1006,8 @@ The intended workflow for each deployable increment is:
 7. Run smoke and integration tests, inspect CloudWatch telemetry, and record results.
 8. Remove temporary resources when the evaluation is complete.
 
-Production deployment is not part of the initial capstone scope.
+The verified stack was a controlled capstone development deployment rather
+than a production campus system.
 
 ### Deployment readiness and verification
 
@@ -990,7 +1025,9 @@ approved verification events. It adds no subscription and deletes no data.
 Exact commands, approval checkpoints, expected charges, QuickSight opt-in,
 rollback considerations, retained artifacts, and limitations are documented
 in [Deployment Readiness and End-to-End Verification](docs/DEPLOYMENT_AND_VERIFICATION.md).
-No deployment or cloud verification is performed during implementation.
+The repository tooling itself never deploys without explicit operator
+confirmation. The completed project deployment and cloud verification were
+performed separately using the approved development account and Region.
 
 The final CP2 package is under [`docs/final/`](docs/final/) and contains the
 report template, requirements traceability matrix, evidence guide,
@@ -1004,10 +1041,11 @@ evaluation reports include the exact current milestone tag.
 
 - **Unit tests:** Validate pure business logic, schemas, transformations, and error handling without AWS access.
 - **Contract tests:** Check raw and canonical events against versioned schema expectations.
-- **Integration tests:** Exercise deployed AWS service boundaries in a dedicated test stack.
-- **End-to-end tests:** Send simulated data and verify routing, storage, alerts, and queries.
-- **Performance tests:** Measure throughput, end-to-end latency, failure rate, retry behaviour, and concurrency.
-- **Cost evaluation:** Estimate and record per-service usage under defined workload scenarios.
+- **SAM validation:** Parse and validate the serverless template before a change set is reviewed.
+- **Deployed integration verification:** Exercise approved AWS service boundaries in the isolated development stack.
+- **End-to-end verification:** Submit identifiable synthetic data and verify routing, storage, alerts, and Athena queries with bounded polling.
+- **Performance evaluation:** Measure API and downstream latency over defined, repeatable runs, keeping measured and estimated values distinct.
+- **Cost evaluation:** Estimate per-service usage under dated, Region-specific low, medium, and high workload scenarios.
 - **Security checks:** Scan for credentials, overly broad IAM permissions, unsafe logs, and unencrypted storage.
 
 Tests must be deterministic where possible and must not depend on real campus or personal data.
@@ -1024,29 +1062,40 @@ Tests must be deterministic where possible and must not depend on real campus or
 
 ## Performance and Cost Evaluation
 
-Evaluation will use reproducible workload profiles with defined event rates and durations. Results will capture p50/p95/p99 latency where feasible, successful and failed events, throttling, retry behaviour, Lambda duration and concurrency, storage/query volume, and estimated AWS charges. Assumptions and raw results will be stored under `results/` without credentials or sensitive identifiers.
+The final package provides reproducible workload definitions and offline
+evaluation tooling. Performance reports distinguish measured API and
+downstream timings from estimates and summarise minimum, median, maximum, and
+percentiles where the sample size supports them. Cost reports use measured
+request/storage quantities, documented monthly scenarios, and operator-supplied
+AWS prices with pricing date, Region, assumptions, and source references.
+Sanitised templates and results belong under `results/`; credentials and
+sensitive identifiers do not.
 
 ## Folder Structure
 
 ```text
 .
 ├── AGENTS.md                         # Engineering and agent contribution rules
-├── README.md                         # Project proposal and operating guide
+├── README.md                         # Completed project and operating guide
 ├── analytics/
-│   ├── athena/                       # Athena definitions and queries
-│   └── quicksight/                   # Dashboard documentation and assets
+│   ├── athena/                       # Allowlisted Athena queries and operator CLI
+│   └── quicksight/                   # Conditional foundation documentation
 ├── docs/
-│   └── IMPLEMENTATION_CHECKLIST.md   # Phase-by-phase delivery checklist
+│   ├── final/                        # Evidence, report, evaluation, and submission guides
+│   ├── DEPLOYMENT_AND_VERIFICATION.md
+│   └── IMPLEMENTATION_CHECKLIST.md   # Phase-by-phase delivery record
+├── evaluation/                       # Offline performance and cost evaluators
 ├── infrastructure/
 │   ├── README.md                     # Infrastructure boundaries and workflow
 │   └── environments/
 │       └── dev.example.json          # Safe non-secret parameter example
 ├── results/                          # Sanitised evaluation outputs
+├── operations/                       # Readiness and approved cloud-verification CLIs
 ├── simulator/                        # Synthetic telemetry generator
 ├── src/
 │   ├── alerting/                     # Alert evaluation and notification
 │   ├── ingestion/                    # API ingestion handler
-│   ├── shared/                       # Shared schemas and utilities
+│   ├── shared/                       # Shared application package boundary
 │   ├── storage/                      # Environmental S3 and DynamoDB consumers
 │   └── validation/                   # Validation and normalisation
 ├── template.yaml                     # Pipeline and environmental analytics resources
@@ -1054,12 +1103,10 @@ Evaluation will use reproducible workload profiles with defined event rates and 
     ├── fixtures/eventbridge/         # Parsed EventBridge routing envelopes
     ├── fixtures/sam/                 # HTTP API v2 local invocation events
     ├── infrastructure/               # Parsed SAM and routing-contract tests
-    ├── integration/
-    ├── performance/
+    ├── integration/                  # Reserved deployed integration tests
+    ├── performance/                  # Reserved measured performance tests
     └── unit/
 ```
-
-Empty directories contain `.gitkeep` placeholders until their feature phase begins.
 
 ## Future Enhancements
 
@@ -1070,15 +1117,54 @@ Empty directories contain `.gitkeep` placeholders until their feature phase begi
 - Support multi-campus tenancy and fine-grained data access.
 - Add automated CI/CD with security and infrastructure policy checks.
 - Evaluate alternative storage formats such as Parquet and compaction strategies.
+- Deploy the conditional QuickSight data source and dataset in an eligible
+  account, then separately design analyses and dashboards.
+- Add authenticated ingestion, throttling, dead-letter handling, and production
+  alarms before any public or production use.
+- Add consumers for the four non-environmental EventBridge routes; their rules
+  currently remain disabled and targetless.
 
-## Current Status
+## Implementation Status
 
-All five local simulator sources and deterministic weighted mixed mode are
-implemented. The `POST /events` Lambda validates individual events and has a
-locally unit-tested adapter for publishing accepted events to one custom
-EventBridge bus. The SAM definition includes that bus and a bus-scoped
-`events:PutEvents` permission. The environmental rule is enabled with two
-independent, locally tested targets: raw S3 archival and conditional DynamoDB
-current state. The other four rules remain disabled and targetless. No AWS
-resources have been created, deployed, or invoked. Alerting, analytics, and
-the other source consumers remain future separately reviewed features.
+### Implemented
+
+- A deterministic Python 3.12 simulator for all five individual sources and
+  weighted mixed-source JSON Lines generation.
+- A deployed `POST /events` path through API Gateway and the ingestion Lambda,
+  with schema validation and publication to the custom EventBridge bus.
+- An enabled environmental rule with three independent consumers: encrypted
+  S3 archival, conditional DynamoDB latest-state storage, and aggregated SNS
+  threshold alerts. The other four exact-match rules are intentionally disabled
+  and targetless.
+- A deployed Glue database and external projected-partition table plus an
+  encrypted, enforced Athena workgroup and bounded operator query CLI.
+- SAM infrastructure, least-privilege IAM, readiness and post-deployment
+  verification tooling, and final evidence/evaluation templates.
+
+### Tested
+
+- Deterministic simulator, validation, handler, adapter, storage, state, alert,
+  analytics CLI, readiness, and evaluation behaviour through mocked unit tests.
+- Resource contracts, encryption, public-access blocking, routing targets, and
+  least-privilege IAM through parsed-template structural tests and SAM
+  validation.
+- The development deployment through controlled integration verification,
+  including valid and malformed API requests, EventBridge processing, S3
+  archival, DynamoDB state, SNS alert publication, and Glue/Athena analytics.
+
+These layers remain distinct: local mocked tests and structural tests do not
+by themselves prove deployed AWS behaviour, while deployed verification and
+measured performance runs require explicit approval and may incur charges.
+
+### Future work
+
+- Enable and implement downstream consumers for energy, HVAC, access-control,
+  and room-booking events.
+- Add production authentication, throttling, dead-letter recovery, monitoring,
+  retention review, and automated delivery controls.
+- Expand repeatable performance measurements and cost comparisons under larger
+  workload profiles.
+- Activate and deploy the conditional QuickSight foundation only in an eligible
+  AWS account. The project account could not activate a QuickSight subscription;
+  environmental analytics were instead successfully validated with Glue and
+  Athena.
